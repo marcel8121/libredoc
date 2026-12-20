@@ -25,7 +25,7 @@ jobs:
     container:
       image: node:26-bookworm
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: dev/ci/check-repo-licenses.sh
       - run: npm install -g pnpm@12.21.0
       - name: Audit production dependencies
@@ -38,7 +38,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Pull the published image
         run: |
           IMG="${REGISTRY}/${GITHUB_REPOSITORY,,}"
