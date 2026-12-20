@@ -170,3 +170,9 @@ Groups from Authelia can be mirrored in LibreDoc groups: in Authelia, add `- “
 
 ### 4.5 Important before enabling “Enforce SSO”
 Test this using your own account first. “Enforce SSO” disables password login for everyone, including the owner.
+
+---
+
+# Backup and Restore
+
+There are Backup and Restore scripts. See the `scripts/` folder.

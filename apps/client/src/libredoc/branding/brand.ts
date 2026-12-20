@@ -3,7 +3,7 @@ export const APP_NAME = "LibreDoc";
 export const UPSTREAM_NAME = "Docmost";
 export const UPSTREAM_URL = "https://github.com/docmost/docmost";
 
-export const LIBREDOC_VERSION = "1.1.25";
+export const LIBREDOC_VERSION = "1.1.26";
 
 export const UPSTREAM_VERSION = "0.98.1";
 
