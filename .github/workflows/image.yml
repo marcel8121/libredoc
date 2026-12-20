@@ -1,0 +1,103 @@
+name: Image
+
+# Push to main -> :edge and :sha-<short>
+# Tag vX.Y.Z   -> :X.Y.Z, :X.Y, :X and :latest, plus a GitHub release with the change list and an SBOM
+# Before publishing: license check of the image, SBOM, vulnerability scan (CRITICAL fails, HIGH is reported).
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  REGISTRY: ghcr.io
+  TRIVY_IMAGE: aquasec/trivy:latest
+  SYFT_IMAGE: anchore/syft:latest
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: License check of the source tree
+        run: dev/ci/check-repo-licenses.sh
+
+      - name: Determine tags
+        id: meta
+        run: |
+          IMG="${REGISTRY}/${GITHUB_REPOSITORY,,}"
+          SHORT="$(git rev-parse --short=8 HEAD)"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            dev/ci/check-version.sh "${GITHUB_REF_NAME}"
+            V="${GITHUB_REF_NAME#v}"
+            MAJOR="${V%%.*}"; MINOR="${V%.*}"
+            TAGS="${IMG}:${V} ${IMG}:${MINOR} ${IMG}:${MAJOR} ${IMG}:latest"
+            VERSION="${V}"
+          else
+            TAGS="${IMG}:edge ${IMG}:sha-${SHORT}"
+            VERSION="edge-${SHORT}"
+          fi
+          echo "img=${IMG}" >> "$GITHUB_OUTPUT"
+          echo "short=${SHORT}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tags=${TAGS}" >> "$GITHUB_OUTPUT"
+
+      - name: Build image
+        run: |
+          docker build \
+            --label "org.opencontainers.image.title=LibreDoc" \
+            --label "org.opencontainers.image.description=LibreDoc, a privacy-first fork of Docmost with extended hardening (no paywall, no telemetry)" \
+            --label "org.opencontainers.image.licenses=AGPL-3.0-only" \
+            --label "org.opencontainers.image.source=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
+            --label "org.opencontainers.image.version=${{ steps.meta.outputs.version }}" \
+            --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
+            -t "${{ steps.meta.outputs.img }}:build-${{ steps.meta.outputs.short }}" .
+
+      - name: Check the image for enterprise code
+        run: dev/check-image-licenses.sh "${{ steps.meta.outputs.img }}:build-${{ steps.meta.outputs.short }}"
+
+      - name: Create SBOM (CycloneDX)
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "${SYFT_IMAGE}" \
+            "${{ steps.meta.outputs.img }}:build-${{ steps.meta.outputs.short }}" -o cyclonedx-json > sbom.cdx.json
+
+      - name: Report vulnerabilities (HIGH, does not fail)
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "${TRIVY_IMAGE}" \
+            image --scanners vuln --severity HIGH --ignore-unfixed --exit-code 0 \
+            "${{ steps.meta.outputs.img }}:build-${{ steps.meta.outputs.short }}"
+
+      - name: Vulnerability gate (CRITICAL fails)
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "${TRIVY_IMAGE}" \
+            image --scanners vuln --severity CRITICAL --ignore-unfixed --exit-code 1 \
+            "${{ steps.meta.outputs.img }}:build-${{ steps.meta.outputs.short }}"
+
+      - name: Log in to the registry
+        run: printf '%s' "${{ secrets.GITHUB_TOKEN }}" | docker login "${REGISTRY}" -u "${GITHUB_ACTOR}" --password-stdin
+
+      - name: Publish
+        run: |
+          for t in ${{ steps.meta.outputs.tags }}; do
+            docker tag "${{ steps.meta.outputs.img }}:build-${{ steps.meta.outputs.short }}" "$t"
+            docker push "$t"
+          done
+
+      - name: Create release (version tags only)
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: dev/ci/create-release.sh "${GITHUB_REF_NAME}" sbom.cdx.json

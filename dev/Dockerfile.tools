@@ -1,0 +1,10 @@
+# LibreDoc: Werkzeug-Image (Node + pnpm in den Versionen des Haupt-Dockerfile).
+ARG NODE_IMAGE=node:26-slim
+FROM ${NODE_IMAGE}
+ARG PNPM_VERSION=12.21.0
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates \
+  && rm -rf /var/lib/apt/lists/* \
+  && npm install -g pnpm@${PNPM_VERSION} && npm cache clean --force \
+  && mkdir -p /tmp/home && chmod 777 /tmp/home
+ENV HOME=/tmp/home
+WORKDIR /app

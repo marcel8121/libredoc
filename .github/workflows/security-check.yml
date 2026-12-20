@@ -1,0 +1,55 @@
+name: Security check
+
+# Daily check without building anything: production dependencies (pnpm audit) and the published image (Trivy, license check).
+#   CRITICAL: the run fails (GitHub notifies you)
+#   HIGH:     listed in the log, does not fail
+
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+env:
+  REGISTRY: ghcr.io
+  TRIVY_IMAGE: aquasec/trivy:latest
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  dependencies:
+    name: Check dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      image: node:26-bookworm
+    steps:
+      - uses: actions/checkout@v4
+      - run: dev/ci/check-repo-licenses.sh
+      - run: npm install -g pnpm@12.21.0
+      - name: Audit production dependencies
+        run: |
+          pnpm audit --prod --audit-level high || echo "Note: HIGH findings above"
+          pnpm audit --prod --audit-level critical
+
+  image:
+    name: Check the published image
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pull the published image
+        run: |
+          IMG="${REGISTRY}/${GITHUB_REPOSITORY,,}"
+          printf '%s' "${{ secrets.GITHUB_TOKEN }}" | docker login "${REGISTRY}" -u "${GITHUB_ACTOR}" --password-stdin
+          docker pull "${IMG}:latest" || docker pull "${IMG}:edge"
+      - name: License check of the image
+        run: |
+          IMG="${REGISTRY}/${GITHUB_REPOSITORY,,}:latest"; docker image inspect "$IMG" >/dev/null 2>&1 || IMG="${REGISTRY}/${GITHUB_REPOSITORY,,}:edge"
+          dev/check-image-licenses.sh "$IMG"
+      - name: Vulnerabilities (report HIGH, fail on CRITICAL)
+        run: |
+          IMG="${REGISTRY}/${GITHUB_REPOSITORY,,}:latest"; docker image inspect "$IMG" >/dev/null 2>&1 || IMG="${REGISTRY}/${GITHUB_REPOSITORY,,}:edge"
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "${TRIVY_IMAGE}" image --scanners vuln --severity HIGH --ignore-unfixed --exit-code 0 "$IMG"
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "${TRIVY_IMAGE}" image --scanners vuln --severity CRITICAL --ignore-unfixed --exit-code 1 "$IMG"

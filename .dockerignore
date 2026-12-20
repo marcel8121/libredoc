@@ -1,0 +1,13 @@
+**/node_modules
+**/.git
+**/dist
+/data
+**/.env*
+**/.nx
+
+# LibreDoc: proprietaerer Docmost-ee-Code gehoert nie ins Image
+apps/server/src/ee
+apps/client/src/ee
+packages/ee
+.pnpm-store
+packages/base-formula

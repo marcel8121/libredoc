@@ -1,0 +1,60 @@
+# LibreDoc: Test "Docmost -> LibreDoc auf derselben Datenbank" (siehe dev/migration-test/README.md).
+# Eigenes Projekt (libredocmig), beruehrt den normalen Teststack nicht. Ports: Docmost 3100, LibreDoc 3101.
+name: libredocmig
+
+x-env: &env
+  APP_URL: http://localhost:3100
+  APP_SECRET: migration-test-secret-0123456789-abcdefghij
+  DATABASE_URL: postgresql://docmost:docmost-mig@db:5432/docmost
+  REDIS_URL: redis://redis:6379
+
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: docmost
+      POSTGRES_USER: docmost
+      POSTGRES_PASSWORD: docmost-mig
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U docmost -d docmost"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - mig_db:/var/lib/postgresql
+
+  redis:
+    image: redis:8
+    volumes:
+      - mig_redis:/data
+
+  # Schritt 1: das echte Docmost (Version laesst sich ueber DOCMOST_VERSION aendern)
+  docmost:
+    profiles: ["docmost"]
+    image: docmost/docmost:${DOCMOST_VERSION:-0.98.1}
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_started }
+    environment: *env
+    ports: ["3100:3000"]
+    volumes:
+      - mig_storage:/app/data/storage
+
+  # Schritt 2: LibreDoc auf derselben Datenbank und demselben Speicher
+  libredoc:
+    profiles: ["libredoc"]
+    image: libredoc:dev
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_started }
+    environment:
+      <<: *env
+      APP_URL: http://localhost:3101
+    ports: ["3101:3000"]
+    volumes:
+      - mig_storage:/app/data/storage
+
+volumes:
+  mig_db:
+  mig_redis:
+  mig_storage:

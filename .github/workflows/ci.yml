@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['docs/**', '**/*.md']
+  pull_request:
+    paths-ignore: ['docs/**', '**/*.md']
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    container:
+      image: node:26-bookworm
+    env:
+      NX_DAEMON: 'false'
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: License check (no enterprise code in the build)
+        run: dev/ci/check-repo-licenses.sh
+
+      - name: Set up pnpm
+        run: npm install -g pnpm@12.21.0
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm build
+
+      - name: Server checks (types, Jest; only known upstream failures allowed)
+        run: dev/ci/run-server-checks.sh
+
+      - name: Client checks (types, Vitest)
+        run: dev/ci/run-client-checks.sh

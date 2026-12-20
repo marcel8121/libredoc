@@ -1,0 +1,37 @@
+.bar {
+  position: fixed;
+  left: 50%;
+  bottom: 20px;
+  transform: translateX(-50%);
+  z-index: 300;
+  padding: 6px 12px;
+  max-width: calc(100vw - 24px);
+}
+
+.barIcon {
+  color: var(--mantine-color-blue-6);
+  margin-right: 4px;
+  flex-shrink: 0;
+}
+
+.counter {
+  min-width: 48px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 600px) {
+  .voiceSelect {
+    display: none;
+  }
+}
+
+:global(.libredoc-tts-sentence) {
+  background: light-dark(rgba(34, 139, 230, 0.12), rgba(34, 139, 230, 0.22));
+  border-radius: 2px;
+}
+
+:global(.libredoc-tts-word) {
+  background: light-dark(rgba(250, 176, 5, 0.45), rgba(250, 176, 5, 0.4));
+  border-radius: 2px;
+}
