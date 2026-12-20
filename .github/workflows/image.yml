@@ -100,4 +100,4 @@ jobs:
         if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: dev/ci/create-release.sh "${GITHUB_REF_NAME}" sbom.cdx.json
+        run: bash dev/ci/create-release.sh "${GITHUB_REF_NAME}" sbom.cdx.json
