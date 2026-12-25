@@ -241,6 +241,9 @@ export const mainExtensions = [
         return i18n.t("Heading {{level}}", { level: node.attrs.level });
       }
       if (node.type.name === "detailsSummary") {
+        if (node.attrs.level) {
+          return i18n.t("Heading {{level}}", { level: node.attrs.level });
+        }
         return i18n.t("Toggle title");
       }
       if (node.type.name === "paragraph") {

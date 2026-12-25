@@ -1,4 +1,3 @@
-// LibreDoc (AGPL-3.0).
 import api from "@/lib/api-client";
 
 export async function fetchSubjectReport(userId: string): Promise<Record<string, unknown>> {

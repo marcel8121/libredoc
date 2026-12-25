@@ -1,4 +1,3 @@
-// LibreDoc (AGPL-3.0). Derived from LT4-Docs (https://github.com/Lolotron4/LT4-Docs_a_Docmost-Fork, AGPL-3.0).
 import { ReactNode, useEffect, useState } from "react";
 import {
   ActionIcon,
@@ -298,9 +297,14 @@ export function OptionsModal({
 }) {
   const { t } = useTranslation();
   const [options, setOptions] = useState<ISelectOption[]>([]);
+  const [knownIds, setKnownIds] = useState<string[]>([]);
   useEffect(() => {
-    if (opened) setOptions(optionsOf(prop));
-  }, [opened, prop]);
+    if (!opened) return;
+    setOptions(optionsOf(prop));
+    setKnownIds(optionsOf(prop).map((o) => o.id));
+    // A refresh in the background must not discard what is being edited
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [opened, prop.id]);
 
   const set = (id: string, patch: Partial<ISelectOption>) =>
     setOptions((list) => list.map((o) => (o.id === id ? { ...o, ...patch } : o)));
@@ -317,7 +321,7 @@ export function OptionsModal({
     const clean = options
       .map((o) => ({ ...o, name: o.name.trim() }))
       .filter((o) => o.name);
-    await actions.updateProperty(prop.id, { typeOptions: { ...prop.typeOptions, options: clean } });
+    await actions.updateProperty(prop.id, { typeOptions: { ...prop.typeOptions, options: clean }, knownOptionIds: knownIds });
     onClose();
   };
 

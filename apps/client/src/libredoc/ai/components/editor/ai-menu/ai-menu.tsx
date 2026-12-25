@@ -37,6 +37,8 @@ import {
   IconWand,
   IconX,
 } from "@tabler/icons-react";
+import { notifications } from "@mantine/notifications";
+import { getRelativeSelection, relativePositionToAbsolutePosition, ySyncPluginKey } from "@tiptap/y-tiptap";
 import { markdownToHtml } from "@docmost/editor-ext";
 import { showAiMenuAtom } from "@/features/editor/atoms/editor-atoms";
 import { useAiStatus } from "@/libredoc/ai/hooks/use-ai-allowed";
@@ -70,14 +72,53 @@ const TEXT_ACTIONS: { action: AiAction; label: string; icon: typeof IconWand }[]
   { action: "summarize", label: "Summarize", icon: IconFileDescription },
 ];
 
+const CODE = /^ {0,3}(```+|~~~+)[^`\n]*\n[\s\S]*?(?:^ {0,3}\1[ \t]*$|(?![\s\S]))|(?<![`\\])(`+)(?!`)(?:(?!\n\s*\n)[\s\S])*?(?<!`)\2(?!`)/gm;
+
+const stripText = (text: string) =>
+  text.replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/<\/?[a-z][^>]*>/gi, "");
+
+/** Code is left as it is, everything else loses images and raw HTML. */
 export function stripUnsafeMarkdown(markdown: string): string {
-  return markdown
-    .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/<\/?[a-z][^>]*>/gi, "");
+  let out = "";
+  let last = 0;
+  for (const match of markdown.matchAll(CODE)) {
+    out += stripText(markdown.slice(last, match.index)) + match[0];
+    last = match.index + match[0].length;
+  }
+  return out + stripText(markdown.slice(last));
 }
 
+/** Second barrier in case the Markdown parser sees code spans differently. */
+export function dropActiveContent(html: string): string {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  doc.querySelectorAll("img, iframe, video, audio, source, object, embed, script, style, [src], [data-src], [srcdoc]").forEach((el) => el.remove());
+  return doc.body.innerHTML;
+}
+
+type RelativeSelection = { anchor: any; head: any };
+
+function relativeSelection(editor: Editor): RelativeSelection | null {
+  const binding = ySyncPluginKey.getState(editor.state)?.binding;
+  return binding ? (getRelativeSelection(binding, editor.state) as RelativeSelection) : null;
+}
+
+/** Other people may have edited the page while the AI was writing. */
+function currentRange(editor: Editor, range: Range, relative: RelativeSelection | null): Range {
+  const sync = ySyncPluginKey.getState(editor.state);
+  const size = editor.state.doc.content.size;
+  const fallback = { from: Math.min(range.from, size), to: Math.min(range.to, size) };
+  if (!relative || !sync?.binding) return fallback;
+  const [a, b] = [relative.anchor, relative.head].map((p) =>
+    relativePositionToAbsolutePosition(sync.doc, sync.type, p, sync.binding.mapping),
+  );
+  return a === null || b === null ? fallback : { from: Math.min(a, b), to: Math.max(a, b) };
+}
+
+const textOf = (editor: Editor, { from, to }: Range) =>
+  from === to ? "" : editor.state.doc.textBetween(from, to, "\n\n", " ");
+
 async function toHtml(markdown: string) {
-  const html = String(await Promise.resolve(markdownToHtml(stripUnsafeMarkdown(markdown).trim())));
+  const html = dropActiveContent(String(await Promise.resolve(markdownToHtml(stripUnsafeMarkdown(markdown).trim()))));
   const single = html.trim().match(/^<p>([\s\S]*)<\/p>$/);
   if (single && !single[1].includes("<p>")) return { html: single[1], inline: true };
   return { html, inline: false };
@@ -101,6 +142,7 @@ export function EditorAiMenu({ editor }: { editor: Editor }) {
   const abortRef = useRef<AbortController | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const relativeRef = useRef<RelativeSelection | null>(null);
 
   const reset = useCallback(() => {
     abortRef.current?.abort();
@@ -121,7 +163,8 @@ export function EditorAiMenu({ editor }: { editor: Editor }) {
     if (!open) return;
     const { from, to } = editor.state.selection;
     setRange({ from, to });
-    setSelectedText(from === to ? "" : editor.state.doc.textBetween(from, to, "\n\n", " "));
+    relativeRef.current = relativeSelection(editor);
+    setSelectedText(textOf(editor, { from, to }));
     reset();
     requestAnimationFrame(() => inputRef.current?.focus());
   }, [open, editor, reset]);
@@ -227,13 +270,13 @@ export function EditorAiMenu({ editor }: { editor: Editor }) {
     setPhase(result.trim() ? "done" : "idle");
   };
 
-  const blockEnd = () => {
-    const $to = editor.state.doc.resolve(range!.to);
-    return $to.depth > 0 ? $to.after(1) : range!.to;
+  const blockEnd = (at: Range) => {
+    const $to = editor.state.doc.resolve(at.to);
+    return $to.depth > 0 ? $to.after(1) : at.to;
   };
 
-  const emptyBlockRange = (): Range | null => {
-    const $from = editor.state.doc.resolve(range!.from);
+  const emptyBlockRange = (at: Range): Range | null => {
+    const $from = editor.state.doc.resolve(at.from);
     if ($from.depth === 0) return null;
     const node = $from.parent;
     if (node.type.name === "paragraph" && node.content.size === 0) {
@@ -245,14 +288,20 @@ export function EditorAiMenu({ editor }: { editor: Editor }) {
   const insert = async (mode: "replace" | "below") => {
     if (!range || !result.trim()) return;
     const { html, inline } = await toHtml(result);
+    const at = currentRange(editor, range, relativeRef.current);
+    const replace = mode === "replace" && range.from !== range.to;
+    if (replace && textOf(editor, at) !== selectedText) {
+      notifications.show({ color: "red", message: t("The selected text has been changed in the meantime. Use \"Insert below\" or select it again.") });
+      return;
+    }
     const chain = editor.chain().focus();
-    if (mode === "replace" && range.from !== range.to) {
-      chain.insertContentAt(range, html).run();
+    if (replace) {
+      chain.insertContentAt(at, html).run();
     } else {
-      const empty = emptyBlockRange();
+      const empty = emptyBlockRange(at);
       const content = inline ? `<p>${html}</p>` : html;
       if (empty) chain.insertContentAt(empty, content).run();
-      else chain.insertContentAt(blockEnd(), content).run();
+      else chain.insertContentAt(blockEnd(at), content).run();
     }
     close();
   };

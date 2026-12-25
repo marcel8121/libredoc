@@ -13,7 +13,6 @@ vi.mock("react-i18next", () => ({
   }),
 }));
 
-// Der Export-Knopf zieht Bereichs-Abfragen und die i18n-Einrichtung nach; hier nicht Gegenstand des Tests (siehe csv.test.tsx)
 vi.mock("./queries/card-query", () => ({ useCardSummary: () => ({ data: undefined }), useCardComments: () => ({ data: [] }), useCommentActions: () => ({}), useCardChecklists: () => ({ data: [] }), useChecklistActions: () => ({}), useCardFiles: () => ({ data: [] }), useFileActions: () => ({}) }));
 vi.mock("./components/card/files-section", () => ({ FilesSection: () => null }));
 vi.mock("./components/card/checklists-section", () => ({ ChecklistsSection: () => null }));
@@ -37,31 +36,31 @@ const rows = [
   row("4", { n: "Delta", s: "o1" }),
 ];
 
-describe("Filter, Suche und Sortierung", () => {
-  it("filtert nach Auswahl und Text", () => {
+describe("filter, search and sorting", () => {
+  it("filters by selection and text", () => {
     expect(applyView(rows, props, { filters: [{ propertyId: "s", operator: "is", value: "o1" }] }, "").map((r) => r.id)).toEqual(["1", "4"]);
     expect(applyView(rows, props, { filters: [{ propertyId: "s", operator: "isEmpty" }] }, "").map((r) => r.id)).toEqual(["3"]);
     expect(applyView(rows, props, { filters: [{ propertyId: "n", operator: "contains", value: "AL" }] }, "").map((r) => r.id)).toEqual(["2"]);
   });
 
-  it("sucht ueber alle Spalten", () => {
+  it("searches across all columns", () => {
     expect(applyView(rows, props, {}, "fertig").map((r) => r.id)).toEqual(["2"]);
     expect(applyView(rows, props, {}, "  ").length).toBe(4);
   });
 
-  it("sortiert Text ohne Gross-/Kleinschreibung, Zahlen numerisch, Leere immer unten", () => {
+  it("sorts text case-insensitively, numbers numerically, empty values always last", () => {
     expect(applyView(rows, props, { sorts: [{ propertyId: "n", direction: "asc" }] }, "").map((r) => r.cells.n)).toEqual(["alpha", "Beta", "Delta", "Gamma"]);
     expect(applyView(rows, props, { sorts: [{ propertyId: "z", direction: "asc" }] }, "").map((r) => r.id)).toEqual(["2", "1", "3", "4"]);
     expect(applyView(rows, props, { sorts: [{ propertyId: "z", direction: "desc" }] }, "").map((r) => r.id)).toEqual(["3", "1", "2", "4"]);
   });
 
-  it("ignoriert Filter und Sortierungen unbekannter Spalten", () => {
+  it("ignores filters and sorting for unknown columns", () => {
     expect(applyView(rows, props, { filters: [{ propertyId: "weg", operator: "is", value: "x" }], sorts: [{ propertyId: "weg", direction: "asc" }] }, "").length).toBe(4);
   });
 });
 
-describe("Zellwerte als Text", () => {
-  it("Auswahl, Datum, Haken", () => {
+describe("cell values as text", () => {
+  it("select, date, checkbox", () => {
     expect(cellText(status, "o2")).toBe("Fertig");
     expect(cellText(status, "unbekannt")).toBe("");
     expect(cellText(due, { start: "2026-12-20" })).toBe("2026-12-20");
@@ -69,12 +68,11 @@ describe("Zellwerte als Text", () => {
     expect(formatDateValue({ start: "2026-12-20T09:30", end: "2026-12-20T11:00" }, "de-DE")).toContain("09:30–11:00");
   });
 
-  it("Text mit HTML bleibt Text", () => {
+  it("text containing HTML stays text", () => {
     expect(cellText(name, "<img src=x onerror=alert(1)>")).toBe("<img src=x onerror=alert(1)>");
   });
 });
 
-// ---- Darstellung (Abfragen werden ersetzt) ----
 const base: IBase = {
   id: "p1", slugId: "s", title: "Board", icon: null, spaceId: "sp",
   properties: [name, status],
@@ -97,17 +95,17 @@ const wrap = (ui: React.ReactNode) =>
   render(<QueryClientProvider client={new QueryClient()}><MantineProvider>{ui}</MantineProvider></QueryClientProvider>);
 
 describe("BaseView", () => {
-  it("zeigt das Board mit Spalten und Karten, Leser ohne Bearbeiten-Knoepfe", async () => {
+  it("shows the board with columns and cards, readers without edit buttons", async () => {
     (globalThis as any).__base = base;
     (globalThis as any).__rows = rows.map((r) => ({ ...r }));
     wrap(<BaseView pageId="p1" editable />);
     await waitFor(() => expect(screen.getByText("Beta")).toBeTruthy());
     expect(screen.getByText("alpha")).toBeTruthy();
     expect(screen.getAllByText("Offen").length).toBeGreaterThan(0);
-    expect(screen.queryByRole("button", { name: "New" })).toBeNull(); // nur lesen: kein "Neu"
+    expect(screen.queryByRole("button", { name: "New" })).toBeNull();
   });
 
-  it("stellt gefaehrlichen Zelltext nur als Text dar", async () => {
+  it("renders dangerous cell text only as text", async () => {
     (globalThis as any).__base = base;
     (globalThis as any).__rows = [row("9", { n: '<img src=x onerror="alert(1)">', s: "o1" })];
     const { container } = wrap(<BaseView pageId="p1" editable />);
@@ -116,11 +114,10 @@ describe("BaseView", () => {
   });
 });
 
-// ---- Barrierefreiheit: Karten ohne Maus verschieben ----
 import { fireEvent, within } from "@testing-library/react";
 import { KanbanBoard } from "./components/kanban/kanban-board";
 
-describe("Kanban: Bedienung ohne Maus", () => {
+describe("Kanban: keyboard operation", () => {
   const board = (editable: boolean) => {
     const moveRow = vi.fn();
     const actions: any = { moveRow, addRow: vi.fn(), updateView: vi.fn(), addProperty: vi.fn() };
@@ -137,7 +134,7 @@ describe("Kanban: Bedienung ohne Maus", () => {
   };
   const card = (title: string) => screen.getByText(title).closest("button") as HTMLElement;
 
-  it("Alt+Pfeil rechts verschiebt in die naechste Spalte und kuendigt es an", () => {
+  it("Alt+Right moves to the next column and announces it", () => {
     const { moveRow, container } = board(true);
     fireEvent.keyDown(card("Karte A"), { key: "ArrowRight", altKey: true });
     expect(moveRow).toHaveBeenCalledWith("a", { afterRowId: "c" }, { s: "o2" });
@@ -145,13 +142,13 @@ describe("Kanban: Bedienung ohne Maus", () => {
     expect(container.querySelector('[role="status"]')?.textContent).toContain("Fertig");
   });
 
-  it("Alt+Pfeil links in der ersten Spalte tut nichts", () => {
+  it("Alt+Left in the first column does nothing", () => {
     const { moveRow } = board(true);
     fireEvent.keyDown(card("Karte A"), { key: "ArrowLeft", altKey: true });
     expect(moveRow).not.toHaveBeenCalled();
   });
 
-  it("Alt+Pfeil unten/oben aendert die Reihenfolge in der Spalte", () => {
+  it("Alt+Down/Up changes the order within the column", () => {
     const { moveRow } = board(true);
     fireEvent.keyDown(card("Karte A"), { key: "ArrowDown", altKey: true });
     expect(moveRow).toHaveBeenLastCalledWith("a", { afterRowId: "b" }, undefined);
@@ -159,7 +156,7 @@ describe("Kanban: Bedienung ohne Maus", () => {
     expect(moveRow).toHaveBeenLastCalledWith("b", { beforeRowId: "a" }, undefined);
   });
 
-  it("ohne Alt oder im Lesemodus passiert nichts", () => {
+  it("without Alt or in read-only mode nothing happens", () => {
     const edit = board(true);
     fireEvent.keyDown(card("Karte A"), { key: "ArrowRight" });
     expect(edit.moveRow).not.toHaveBeenCalled();
@@ -169,7 +166,7 @@ describe("Kanban: Bedienung ohne Maus", () => {
     expect(ro.moveRow).not.toHaveBeenCalled();
   });
 
-  it("jede Karte hat ein Menue mit beschriftetem Knopf; Verschieben-Eintraege nur mit Bearbeitungsrecht", async () => {
+  it("each card has a menu with a labelled button; move entries only with edit rights", async () => {
     const edit = board(true);
     const btn = screen.getByRole("button", { name: "Card actions for Karte A" });
     expect(btn).toBeTruthy();
@@ -182,7 +179,7 @@ describe("Kanban: Bedienung ohne Maus", () => {
   });
 });
 
-describe("Kanban: Spalten verwalten", () => {
+describe("Kanban: manage columns", () => {
   const board = (editable: boolean) => {
     const changeOptions = vi.fn();
     const actions: any = { moveRow: vi.fn(), addRow: vi.fn(), updateView: vi.fn(), addProperty: vi.fn(), updateProperty: vi.fn(), changeOptions };
@@ -193,7 +190,7 @@ describe("Kanban: Spalten verwalten", () => {
     return { changeOptions, actions, ...utils };
   };
 
-  it("eine neue Spalte geht als einzelne Aenderung \"add\" an die Gruppierungs-Eigenschaft", () => {
+  it("a new column is sent as a single \"add\" change to the grouping property", () => {
     const { changeOptions } = board(true);
     fireEvent.click(screen.getByRole("button", { name: "Add column" }));
     const input = screen.getByLabelText("Column name");
@@ -203,7 +200,7 @@ describe("Kanban: Spalten verwalten", () => {
     expect(changeOptions).toHaveBeenCalledWith("s", { op: "add", name: "Pausiert" });
   });
 
-  it("eine leere Eingabe oder Escape legt keine Spalte an", () => {
+  it("an empty input or Escape creates no column", () => {
     const { changeOptions } = board(true);
     fireEvent.click(screen.getByRole("button", { name: "Add column" }));
     fireEvent.keyDown(screen.getByLabelText("Column name"), { key: "Enter" });
@@ -214,7 +211,7 @@ describe("Kanban: Spalten verwalten", () => {
     expect(changeOptions).not.toHaveBeenCalled();
   });
 
-  it("Spalte verschieben aus dem Spaltenmenue (aussen nicht weiter)", async () => {
+  it("move a column from the column menu (not past the outer edge)", async () => {
     const { changeOptions } = board(true);
     fireEvent.click(screen.getByRole("button", { name: "Column actions for Offen" }));
     await waitFor(() => expect(screen.getByText("Rename column")).toBeTruthy());
@@ -223,7 +220,7 @@ describe("Kanban: Spalten verwalten", () => {
     expect(changeOptions).toHaveBeenCalledWith("s", { op: "move", optionId: "o1", direction: 1 });
   });
 
-  it("Spalte umbenennen aus dem Spaltenmenue", async () => {
+  it("rename a column from the column menu", async () => {
     const { changeOptions } = board(true);
     fireEvent.click(screen.getByRole("button", { name: "Column actions for Fertig" }));
     await waitFor(() => expect(screen.getByText("Rename column")).toBeTruthy());
@@ -235,7 +232,7 @@ describe("Kanban: Spalten verwalten", () => {
     expect(changeOptions).toHaveBeenCalledWith("s", { op: "rename", optionId: "o2", name: "Erledigt" });
   });
 
-  it("im Lesemodus gibt es keine Spaltenverwaltung", () => {
+  it("in read-only mode there is no column management", () => {
     board(false);
     expect(screen.queryByRole("button", { name: "Add column" })).toBeNull();
     expect(screen.queryByRole("button", { name: /Column actions/ })).toBeNull();

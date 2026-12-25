@@ -53,3 +53,9 @@ export function ssoLoginUrl(
   const query = params.toString();
   return `/api/sso/${providerId}/login${query ? `?${query}` : ""}`;
 }
+
+/** The text comes from the address bar, so only messages of LibreDoc itself are shown. */
+export function knownSsoError(message: string | null, exists: (key: string) => boolean): string | null {
+  if (!message) return null;
+  return exists(message) ? message : "Sign-in with this provider failed.";
+}

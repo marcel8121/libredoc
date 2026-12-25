@@ -114,14 +114,12 @@ describe('role-store', () => {
   describe('privilege escalation', () => {
     beforeEach(() => {
       setWorkspaceRoles(WS, [
-        // Rolle unter "helper", enthaelt aber ein Recht, das "helper" nicht hat
         custom('powerful', 600, ['settings']),
         custom('helper', 500, ['members']),
       ]);
     });
 
     it('cannot assign a role containing permissions one does not have', () => {
-      // helper steht ueber powerful, hat aber 'settings' nicht -> nicht vergeben
       expect(isBelow(u('h', 'helper'), 'powerful')).toBe(true);
       expect(canAssignRole(u('h', 'helper'), 'powerful')).toBe(false);
     });
@@ -141,7 +139,7 @@ describe('role-store', () => {
     });
 
     it('an unknown role cannot be assigned by non-owners (no rights, but also no rank)', () => {
-      expect(canAssignRole(u('a', 'admin'), 'unknown')).toBe(true); // no rights to leak, ranked last
+      expect(canAssignRole(u('a', 'admin'), 'unknown')).toBe(true);
     });
   });
 
@@ -178,7 +176,6 @@ describe('role-store', () => {
     });
 
     it('uses the highest role (own or group) for rank', () => {
-      // m1 ist per Gruppe Admin: darf Admin nicht verwalten, Member schon
       expect(isBelow(u('m1', 'member'), 'member')).toBe(true);
       expect(isBelow(u('m1', 'member'), 'admin')).toBe(false);
     });

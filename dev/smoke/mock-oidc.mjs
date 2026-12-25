@@ -1,5 +1,5 @@
-// LibreDoc Test-Hilfe: minimaler OpenID-Connect-Anbieter (nur fuer Rauchtests, NICHT fuer den Betrieb).
-// Steuerung: POST /_user {sub,email,email_verified,name,groups,groupClaim,omitEmail}, POST /_tamper {nonce:true}
+// LibreDoc test helper: minimal OpenID Connect provider (for smoke tests only, NOT for production).
+// Control: POST /_user {sub,email,email_verified,name,groups,groupClaim,omitEmail}, POST /_tamper {nonce:true}
 import http from "node:http";
 import crypto from "node:crypto";
 

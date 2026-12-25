@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# LibreDoc: erzeugt ein kurzlebiges Test-Zertifikat fuer den LDAP-Testserver (Profil "test").
-# Die im Image mitgelieferten Zertifikate sind abgelaufen. Ergebnis: dev/ldap-certs/ (nicht einchecken).
+# LibreDoc: creates a short-lived test certificate for the LDAP test server (profile "test").
+# The certificates shipped in the image have expired. Output: dev/ldap-certs/ (do not commit).
 set -euo pipefail
 cd "$(dirname "$0")"
 mkdir -p ldap-certs && cd ldap-certs

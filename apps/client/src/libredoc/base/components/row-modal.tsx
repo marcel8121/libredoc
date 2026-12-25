@@ -1,5 +1,4 @@
-// LibreDoc (AGPL-3.0). Derived from LT4-Docs (https://github.com/Lolotron4/LT4-Docs_a_Docmost-Fork, AGPL-3.0).
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button, Group, Modal, Stack, Text, Textarea } from "@mantine/core";
 import { IconPlus, IconTrash } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
@@ -27,11 +26,16 @@ interface Props {
 
 function LongTextField({ prop, value, editable, onSave }: { prop: IBaseProperty; value: string; editable: boolean; onSave: (v: string | null) => void }) {
   const { t } = useTranslation();
-  const [text, setText] = useState(value);
-  useEffect(() => setText(value), [value]);
+  const [draft, setDraft] = useState<string | null>(null);
+  const text = draft ?? value;
   const save = () => {
-    if (text !== value) onSave(text.trim() === "" ? null : text);
+    if (draft !== null && draft !== value) onSave(draft.trim() === "" ? null : draft);
+    setDraft(null);
   };
+  const flush = useRef(save);
+  flush.current = save;
+  // Closing the card with Escape removes the field without a blur event
+  useEffect(() => () => flush.current(), []);
   return (
     <Textarea
       label={prop.name}
@@ -41,7 +45,7 @@ function LongTextField({ prop, value, editable, onSave }: { prop: IBaseProperty;
       value={text}
       readOnly={!editable}
       placeholder={editable ? t("Add a more detailed description...") : undefined}
-      onChange={(e) => setText(e.currentTarget.value)}
+      onChange={(e) => setDraft(e.currentTarget.value)}
       onBlur={save}
     />
   );
@@ -50,21 +54,20 @@ function LongTextField({ prop, value, editable, onSave }: { prop: IBaseProperty;
 export function RowModal({ row, pageId, canComment, spaceId, properties, editable, actions, onClose }: Props) {
   const { t } = useTranslation();
   const primary = properties.find((p) => p.isPrimary) ?? properties[0];
-  const [title, setTitle] = useState("");
+  const [titleDraft, setTitleDraft] = useState<string | null>(null);
   const [addingDescription, setAddingDescription] = useState(false);
-  useEffect(() => {
-    setTitle(row && primary ? String(row.cells[primary.id] ?? "") : "");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [row?.id]);
+  useEffect(() => setTitleDraft(null), [row?.id]);
+  const currentTitle = row && primary ? String(row.cells[primary.id] ?? "") : "";
+  const title = titleDraft ?? currentTitle;
 
   const longTexts = properties.filter((p) => p.type === "longText" && p.id !== primary?.id);
   const labelProp = labelPropertyOf(properties);
   const fields = properties.filter((p) => p.id !== primary?.id && p.type !== "longText" && p.id !== labelProp?.id);
 
   const saveTitle = () => {
-    if (!row || !primary) return;
-    const current = String(row.cells[primary.id] ?? "");
-    if (title !== current) actions.updateCells(row.id, { [primary.id]: title.trim() ? title : null });
+    if (!row || !primary || titleDraft === null) return;
+    if (titleDraft !== currentTitle) actions.updateCells(row.id, { [primary.id]: titleDraft.trim() ? titleDraft : null });
+    setTitleDraft(null);
   };
 
   return (
@@ -85,10 +88,11 @@ export function RowModal({ row, pageId, canComment, spaceId, properties, editabl
             variant="unstyled"
             autosize
             minRows={1}
+            data-autofocus={(editable && !currentTitle) || undefined}
             placeholder={t("Untitled")}
             value={title}
             readOnly={!editable}
-            onChange={(e) => setTitle(e.currentTarget.value)}
+            onChange={(e) => setTitleDraft(e.currentTarget.value)}
             onBlur={saveTitle}
             onKeyDown={(e) => {
               if (e.key === "Enter") {
@@ -108,7 +112,7 @@ export function RowModal({ row, pageId, canComment, spaceId, properties, editabl
           />
           {longTexts.map((prop) => (
             <LongTextField
-              key={prop.id}
+              key={`${row.id}-${prop.id}`}
               prop={prop}
               value={String(cellValueOf(row, prop) ?? "")}
               editable={editable}

@@ -6,19 +6,11 @@ function createService(env: Record<string, string>) {
 }
 
 describe('EnvironmentService', () => {
-  describe('version check (LibreDoc: opt-in)', () => {
-    it('is disabled by default, so nothing leaves the server', () => {
-      expect(createService({}).isDisableVersionCheck()).toBe(true);
-    });
-
-    it('is only enabled by ENABLE_VERSION_CHECK=true', () => {
-      expect(
-        createService({ ENABLE_VERSION_CHECK: 'true' }).isDisableVersionCheck(),
-      ).toBe(false);
-      expect(
-        createService({ ENABLE_VERSION_CHECK: 'yes' }).isDisableVersionCheck(),
-      ).toBe(true);
-    });
+  it('fetches no link previews unless they are switched on', () => {
+    expect(createService({}).isDisableLinkPreviews()).toBe(true);
+    expect(
+      createService({ DISABLE_LINK_PREVIEWS: 'false' }).isDisableLinkPreviews(),
+    ).toBe(false);
   });
 
   describe('getPageHistoryInterval', () => {

@@ -4,8 +4,6 @@ import { MantineProvider } from "@mantine/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 
-// Frische Installation: es gibt noch keinen Arbeitsbereich, /workspace/public und /announcements/public antworten mit 404.
-// Fehler dieser Art: Die Einrichtungsseite loeste eine Endlosschleife von Anfragen aus und blieb leer.
 const notFound = () => Promise.reject({ response: { status: 404, data: { message: "Workspace not found" } } });
 const getPublic = vi.fn(notFound);
 const getAnnouncements = vi.fn(notFound);
@@ -29,12 +27,12 @@ beforeAll(() => {
     ({ media, matches: false, onchange: null, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent: () => false }) as MediaQueryList;
 });
 
-describe("Erstinstallation ohne Arbeitsbereich", () => {
+describe("first installation without a workspace", () => {
   beforeEach(() => { getPublic.mockClear(); getAnnouncements.mockClear(); });
 
-  it("zeigt das Einrichtungsformular sofort und fragt hoechstens einmal je Endpunkt ab", async () => {
+  it("shows the setup form immediately and queries each endpoint at most once", async () => {
     const SetupWorkspace = (await import("@/pages/auth/setup-workspace.tsx")).default;
-    const qc = new QueryClient(); // Standardwerte wie in der Anwendung (inkl. Wiederholungen)
+    const qc = new QueryClient();
     render(
       <QueryClientProvider client={qc}>
         <MantineProvider>
@@ -45,7 +43,6 @@ describe("Erstinstallation ohne Arbeitsbereich", () => {
       </QueryClientProvider>,
     );
     expect(await screen.findByText("setup-form", {}, { timeout: 2000 })).toBeTruthy();
-    // Zeit lassen: eine Schleife wuerde jetzt hunderte Anfragen erzeugen
     await new Promise((r) => setTimeout(r, 1200));
     expect(screen.queryByText("setup-form")).toBeTruthy();
     expect(getPublic.mock.calls.length).toBeLessThanOrEqual(2);

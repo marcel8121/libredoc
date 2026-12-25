@@ -1,18 +1,11 @@
 // LibreDoc (AGPL-3.0).
-import {
-  CanActivate,
-  ExecutionContext,
-  Injectable,
-  Logger,
-} from '@nestjs/common';
+import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
 import { ShareRepo } from '@docmost/db/repos/share/share.repo';
 import { ShareGuardService, ProtectedShare } from './share-guard.service';
 import { GuardTarget, matchGuardTarget } from './share-guard.util';
 
 @Injectable()
 export class ShareGuardGuard implements CanActivate {
-  private readonly logger = new Logger(ShareGuardGuard.name);
-
   constructor(
     private readonly guard: ShareGuardService,
     private readonly shareRepo: ShareRepo,
@@ -23,8 +16,9 @@ export class ShareGuardGuard implements CanActivate {
     const req = context.switchToHttp().getRequest();
     const target = matchGuardTarget(
       req.method,
-      String(req.url ?? ''),
+      String(req.routeOptions?.url ?? ''),
       req.body,
+      req.params,
     );
     if (!target) return true;
 

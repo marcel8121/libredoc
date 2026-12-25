@@ -1,14 +1,14 @@
-# LibreDoc: Pfade aus Docmost, die im Fork bewusst fehlen. Beim Einspielen eines Upstream-Releases (beim Abgleich mit Docmost)
-# werden sie nach dem Merge automatisch wieder entfernt, damit sie weder Konflikte noch neue Dateien einschleppen.
-# Ein Pfad pro Zeile (Datei oder Ordner), Kommentare mit #.
+# LibreDoc: Docmost paths that the fork deliberately leaves out. When an upstream release is merged (upstream sync),
+# they are removed again automatically, so they bring in neither conflicts nor new files.
+# One path per line (file or folder). Comments start with #.
 
-# Enterprise-lizenzierter Code (proprietaer, darf nicht weitergegeben werden)
+# Enterprise-licensed code (proprietary, must not be redistributed)
 apps/client/src/ee
 apps/server/src/ee
 packages/ee
 packages/base-formula
 
-# Nur fuer Docmost selbst (GitHub-Pipeline, Uebersetzungsdienst, Beispiel-Compose mit dem Docmost-Image, Submodul-Verweis)
+# Only for Docmost itself (GitHub pipeline, translation service, example Compose file with the Docmost image, submodule reference)
 .github
 crowdin.yml
 docker-compose.yml

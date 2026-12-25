@@ -8,7 +8,7 @@ vi.mock("blueimp-load-image", () => ({ default: vi.fn() }));
 import { uploadErrorText } from "./attachment-service";
 
 describe("uploadErrorText", () => {
-  it("nennt zu grosse Bilder, Speicherprobleme und alles andere verstaendlich", () => {
+  it("names files that are too large, memory problems and everything else clearly", () => {
     expect(uploadErrorText({ response: { status: 413 } })).toBe("The image is too large.");
     expect(uploadErrorText({ response: { status: 400 } })).toMatch(/storage folder/);
     expect(uploadErrorText(new Error("Netz weg"))).toBe("The image could not be uploaded. Please try again.");

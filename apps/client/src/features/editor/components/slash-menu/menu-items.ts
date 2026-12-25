@@ -75,10 +75,46 @@ import { insertBaseEmbedBlock } from "@/features/editor/components/base-embed/in
 import { notifications } from "@mantine/notifications";
 import { isIntegrationInstalled } from "@/features/integration/utils/installed-integrations";
 import { requestMicrosoftPicker } from "@/features/microsoft/atoms/microsoft-atoms";
-import { isCloud } from "@/lib/config";
+import { getDrawioUrl, isCloud } from "@/lib/config";
 import { Feature } from "@/ee/features";
 import { getDefaultStore } from "jotai";
 import { showAiMenuAtom } from "@/features/editor/atoms/editor-atoms";
+
+function inToggleTitle(editor: CommandProps["editor"]) {
+  return editor.state.selection.$from.parent.type.name === "detailsSummary";
+}
+
+// inside a toggle title setNode would break the toggle apart
+function setHeading(
+  editor: CommandProps["editor"],
+  range: CommandProps["range"],
+  level: 1 | 2 | 3,
+) {
+  const chain = editor.chain().focus().deleteRange(range);
+  if (inToggleTitle(editor)) {
+    chain.setDetailsSummaryLevel(level).run();
+  } else {
+    chain.setNode("heading", { level }).run();
+  }
+}
+
+function toggleHeadingItem(
+  level: 1 | 2 | 3,
+  description: string,
+  icon: typeof IconH1,
+) {
+  return {
+    title: `Toggle heading ${level}`,
+    description,
+    searchTerms: ["toggle", "heading", `h${level}`, "collapsible", "details"],
+    icon,
+    command: ({ editor, range }: CommandProps) => {
+      const chain = editor.chain().focus().deleteRange(range);
+      if (!inToggleTitle(editor)) chain.setDetails();
+      chain.setDetailsSummaryLevel(level).run();
+    },
+  };
+}
 
 const CommandGroups: SlashMenuGroupedItemsType = {
   basic: [
@@ -142,12 +178,7 @@ const CommandGroups: SlashMenuGroupedItemsType = {
       searchTerms: ["title", "big", "large"],
       icon: IconH1,
       command: ({ editor, range }: CommandProps) => {
-        editor
-          .chain()
-          .focus()
-          .deleteRange(range)
-          .setNode("heading", { level: 1 })
-          .run();
+        setHeading(editor, range, 1);
       },
     },
     {
@@ -156,12 +187,7 @@ const CommandGroups: SlashMenuGroupedItemsType = {
       searchTerms: ["subtitle", "medium"],
       icon: IconH2,
       command: ({ editor, range }: CommandProps) => {
-        editor
-          .chain()
-          .focus()
-          .deleteRange(range)
-          .setNode("heading", { level: 2 })
-          .run();
+        setHeading(editor, range, 2);
       },
     },
     {
@@ -170,12 +196,7 @@ const CommandGroups: SlashMenuGroupedItemsType = {
       searchTerms: ["subtitle", "small"],
       icon: IconH3,
       command: ({ editor, range }: CommandProps) => {
-        editor
-          .chain()
-          .focus()
-          .deleteRange(range)
-          .setNode("heading", { level: 3 })
-          .run();
+        setHeading(editor, range, 3);
       },
     },
     {
@@ -478,6 +499,9 @@ const CommandGroups: SlashMenuGroupedItemsType = {
       command: ({ editor, range }: CommandProps) =>
         editor.chain().focus().deleteRange(range).setDetails().run(),
     },
+    toggleHeadingItem(1, "Collapsible big section heading.", IconH1),
+    toggleHeadingItem(2, "Collapsible medium section heading.", IconH2),
+    toggleHeadingItem(3, "Collapsible small section heading.", IconH3),
     {
       title: "Tabs",
       description: "Insert a multi-tab content block.",
@@ -564,6 +588,7 @@ const CommandGroups: SlashMenuGroupedItemsType = {
       description: "Insert and design Drawio diagrams",
       searchTerms: ["drawio", "diagrams", "charts", "uml", "whiteboard"],
       icon: IconDrawio,
+      disable: () => !getDrawioUrl(),
       command: ({ editor, range }: CommandProps) =>
         editor.chain().focus().deleteRange(range).setDrawio().run(),
     },

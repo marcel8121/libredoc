@@ -1,4 +1,3 @@
-// LibreDoc (AGPL-3.0). Derived from LT4-Docs (https://github.com/Lolotron4/LT4-Docs_a_Docmost-Fork, AGPL-3.0).
 import {
   ArrayMaxSize,
   IsArray,
@@ -224,4 +223,22 @@ export class LdapLoginDto {
   @IsNotEmpty()
   @MaxLength(500)
   password: string;
+}
+
+export class TestLdapConfigDto extends LdapProviderFieldsDto {
+  @Matches(LDAP_URL, {
+    message: 'Server URL must look like ldaps://host:636 or ldap://host:389',
+  })
+  @Transform(trim)
+  declare url: string;
+
+  @IsOptional()
+  @IsUUID()
+  id?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  @Transform(trim)
+  username?: string;
 }

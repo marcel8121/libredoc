@@ -7,11 +7,6 @@ import { SearchController } from '../../core/search/search.controller';
 import { AttachmentController } from '../../core/attachment/attachment.controller';
 import { GUARDED_SHARE_ROUTES, matchGuardTarget } from './share-guard.util';
 
-/**
- * Inventur der oeffentlichen Share-Routen im Kern. Kommt bei einem Docmost-Update eine neue oeffentliche Route
- * dazu, schlaegt dieser Test fehl und man muss entscheiden: Ablauf/Passwort erzwingen (in `share-guard.util.ts`
- * ergaenzen) oder bewusst ausnehmen (hier in IGNORED eintragen und in core-changes.md begruenden).
- */
 const IGNORED_PUBLIC: string[] = [];
 
 function routesOf(controller: any, prefix: string) {
@@ -34,8 +29,8 @@ function routesOf(controller: any, prefix: string) {
   return out;
 }
 
-describe('oeffentliche Share-Routen sind vom Schutz erfasst', () => {
-  it('jede oeffentliche Route in ShareController und SearchController (share-*) steht in GUARDED_SHARE_ROUTES', () => {
+describe('public share routes are covered by the guard', () => {
+  it('every public route in ShareController and SearchController (share-*) is listed in GUARDED_SHARE_ROUTES', () => {
     const publicRoutes = [
       ...routesOf(ShareController, 'shares'),
       ...routesOf(SearchController, 'search'),
@@ -47,16 +42,15 @@ describe('oeffentliche Share-Routen sind vom Schutz erfasst', () => {
     expect(unknown).toEqual([]);
   });
 
-  it('die Route fuer oeffentliche Dateien gibt es noch unter dem erwarteten Pfad', () => {
+  it('the public file route still exists at the expected path', () => {
     const ids = routesOf(AttachmentController, '').map((r) => r.id);
     expect(ids).toContain('GET /files/public/:fileId/:fileName');
   });
 
-  it('jede Route der Liste wird vom Guard erkannt', () => {
+  it('every route in the list is recognised by the guard', () => {
     for (const route of GUARDED_SHARE_ROUTES) {
       const [method, path] = route.split(' ');
-      const concrete = '/api' + path.replace(':fileId', 'f').replace(':fileName', 'n');
-      expect(matchGuardTarget(method, concrete, { shareId: 's', pageId: 'p' })).not.toBeNull();
+      expect(matchGuardTarget(method, '/api' + path, { shareId: 's', pageId: 'p' }, { fileId: 'f' })).not.toBeNull();
     }
   });
 });

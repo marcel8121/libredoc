@@ -28,7 +28,6 @@ export default defineConfig({
     setupFiles: [],
     exclude: [
       '**/node_modules/**',
-      // Docmost-ee-Code wird nicht gebaut und nicht getestet (proprietaer, siehe architecture.md).
       '**/src/ee/**',
       '**/template-placeholder.test.ts',
       '**/trashed-base.test.tsx',

@@ -1,3 +1,4 @@
+import { openParentToggles } from "./open-parent-toggles";
 import { showTabAtElement } from "./show-tab-at-element";
 
 export function scrollToPageAnchor(root: ParentNode, fragment: string): boolean {
@@ -5,9 +6,11 @@ export function scrollToPageAnchor(root: ParentNode, fragment: string): boolean 
   const target = root.querySelector(`[id="${id}"], [data-id="${id}"]`);
   if (!target?.isConnected) return false;
   const destination = target.matches('[data-type="section-anchor"]')
-    ? target.closest("h1,h2,h3,h4,h5,h6") ?? target
+    ? target.closest('h1,h2,h3,h4,h5,h6,[data-type="detailsSummary"]') ??
+      target
     : target;
   showTabAtElement(destination);
+  openParentToggles(destination);
   destination.scrollIntoView({ behavior: "smooth", block: "start" });
   return true;
 }

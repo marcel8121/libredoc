@@ -1,4 +1,3 @@
-// LibreDoc (AGPL-3.0).
 import type { AiChat } from "../types/ai-chat.types";
 
 export type ChatGroup = { key: string; label: string; chats: AiChat[] };

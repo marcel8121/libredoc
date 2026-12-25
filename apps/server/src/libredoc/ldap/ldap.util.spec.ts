@@ -9,6 +9,7 @@ import {
   firstValue,
   groupMatches,
   isSecureTransport,
+  normaliseLoginName,
   ldapSubject,
   normalizeGroupConfig,
   passesRequiredGroup,
@@ -147,5 +148,13 @@ describe('group config', () => {
     expect(add).toEqual(['a']);
     expect(remove.sort()).toEqual(['c', 'd']);
     expect(remove).not.toContain('manual');
+  });
+});
+
+describe('sign-in names', () => {
+  it('removes the Windows domain, keeps everything else', () => {
+    expect(normaliseLoginName(' EXAMPLE\\ada ')).toBe('ada');
+    expect(normaliseLoginName('ada')).toBe('ada');
+    expect(normaliseLoginName('ada@example.org')).toBe('ada@example.org');
   });
 });

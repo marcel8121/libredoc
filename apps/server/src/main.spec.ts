@@ -34,8 +34,8 @@ it('exits nonzero when bootstrap fails even with background connections alive', 
       },
       './ws/adapter/ws-redis.adapter': { WsRedisIoAdapter: class { async connectToRedis() {} } },
       './common/helpers': { overrideRequestIp() {}, resolveFrameHeader() { return null; } },
-      // LibreDoc: Herkunftspruefung und Basis-Header (siehe common/helpers/origin-policy.ts)
       './common/helpers/origin-policy': { baseSecurityHeaders() { return {}; }, isOriginAllowed() { return true; } },
+      './libredoc/common/content-security-policy': { createContentSecurityPolicy() { return () => ''; } },
     };
     const stubRequire = (name) => imports[name] ?? new Proxy({}, { get: () => Empty });
     new Function('require', 'module', 'exports', compiled)(stubRequire, { exports: {} }, {});

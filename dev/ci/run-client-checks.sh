@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# LibreDoc: Client pruefen (Typen und Vitest). Aufruf aus dem Repo-Stamm, nach `pnpm install`.
+# Client types and tests. Run after pnpm install.
 set -uo pipefail
-cd "$(dirname "$0")/../../apps/client"
+cd "$(dirname "$0")/../../apps/client" || exit 1
 rc=0
-echo "== tsc (Client) =="
+echo "== tsc (client) =="
 npx tsc --noEmit || rc=1
-echo "== vitest (Client) =="
+echo "== vitest (client) =="
 npx vitest run --no-file-parallelism || rc=1
 exit $rc

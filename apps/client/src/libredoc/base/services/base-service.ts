@@ -1,4 +1,3 @@
-// LibreDoc (AGPL-3.0). Derived from LT4-Docs (https://github.com/Lolotron4/LT4-Docs_a_Docmost-Fork, AGPL-3.0).
 import api from "@/lib/api-client";
 import {
   BaseTemplate,
@@ -38,6 +37,7 @@ export const updateProperty = (data: {
   name?: string;
   type?: PropertyType;
   typeOptions?: IBaseProperty["typeOptions"];
+  knownOptionIds?: string[];
 }) => post<IBaseProperty>("/bases/properties/update", data);
 
 export type OptionChange =

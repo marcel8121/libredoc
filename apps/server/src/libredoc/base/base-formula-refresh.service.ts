@@ -37,6 +37,7 @@ export class BaseFormulaRefreshService implements OnModuleInit, OnModuleDestroy 
       for (const pageId of await pagesWithVolatileFormulas(this.db)) {
         try {
           const done = await executeTx(this.db, async (trx) => {
+            // Another instance may already be working on this base.
             const got = await sql<{ ok: boolean }>`SELECT pg_try_advisory_xact_lock(${LOCK_KEY}, hashtext(${pageId})) AS ok`.execute(trx);
             if (!got.rows[0]?.ok) return false;
             const props = (await trx

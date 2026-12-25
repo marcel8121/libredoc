@@ -35,16 +35,16 @@ function fakeDb(rows: any[]) {
 const row = (id: string, cells: Record<string, unknown>) => ({ id, cells, createdAt: meta.createdAt, updatedAt: meta.updatedAt });
 
 describe('publicTypeOptions', () => {
-  it('Formel: nur Text, Veraenderlichkeit, Ergebnisformat; kein Syntaxbaum', () => {
+  it('formula: text only, mutability, result format; no syntax tree', () => {
     const f = formula('f', 'prop("A") + 1');
     const pub: any = publicTypeOptions({ type: 'formula', typeOptions: { ...(f.typeOptions as object), resultFormat: { format: 'percent' } } });
     expect(Object.keys(pub).sort()).toEqual(['resultFormat', 'source', 'volatile']);
     expect(JSON.stringify(pub)).not.toContain('"ast"');
   });
-  it('andere Typen unveraendert', () => {
+  it('other types unchanged', () => {
     const o = { options: [] };
     expect(publicTypeOptions({ type: 'select', typeOptions: o })).toBe(o);
-    expect(publicTypeOptions({ type: 'formula', typeOptions: { evil: 1 } })).toEqual({ evil: 1 }); // ungueltige Formel: nichts erfunden
+    expect(publicTypeOptions({ type: 'formula', typeOptions: { evil: 1 } })).toEqual({ evil: 1 });
   });
 });
 
@@ -53,20 +53,20 @@ describe('applyFormulasToRow', () => {
     const f = formula('f', 'prop("A") + prop("B")');
     expect(applyFormulasToRow([...props, f], { a: 1, b: 2 }, meta, NOW)).toEqual({ a: 1, b: 2, f: 3 });
   });
-  it('zu grosse Zeile: Ergebnisse werden Fehlerwerte, die Zeile bleibt speicherbar', () => {
+  it('oversized row: results become error values, the row stays savable', () => {
     const f = formula('f', 'concat(prop("T"), prop("T"))', [...props, P('t', 'T', 'text')]);
     const big = { t: 'x'.repeat(9000), a: 'y'.repeat(30000), b: 'z'.repeat(30000) } as Record<string, unknown>;
     const r = applyFormulasToRow([...props, P('t', 'T', 'text'), f], big, meta, NOW);
     expect(r.f).toEqual({ err: 'LIMIT' });
   });
-  it('ohne Formeln unveraendert', () => {
+  it('unchanged without formulas', () => {
     const cells = { a: 1 };
     expect(applyFormulasToRow(props, cells, meta, NOW)).toBe(cells);
   });
 });
 
 describe('recomputeBase', () => {
-  it('schreibt nur geaenderte Zeilen und nie "zuletzt geaendert"', async () => {
+  it('writes only changed rows and never "last changed"', async () => {
     const f = formula('f', 'prop("A") * 2');
     const { db, log } = fakeDb([row('r1', { a: 1, f: 2 }), row('r2', { a: 5 }), row('r3', { a: 7, f: 999 })]);
     const res = await recomputeBase(db as any, 'page', [...props, f], NOW);
@@ -81,7 +81,7 @@ describe('recomputeBase', () => {
     expect(written[0]).toContain('"f":10');
     expect(written[1]).toContain('"f":14');
   });
-  it('sperrt die Zeilen (FOR UPDATE) und liest nur nicht geloeschte der Base', async () => {
+  it('locks the rows (FOR UPDATE) and reads only non-deleted rows of the base', async () => {
     const f = formula('f', 'prop("A") * 2');
     const { db, log } = fakeDb([]);
     await recomputeBase(db as any, 'page-1', [...props, f], NOW);
@@ -90,12 +90,12 @@ describe('recomputeBase', () => {
     expect(sel.sql).toMatch(/"deletedAt" is null/i);
     expect(sel.params).toContain('page-1');
   });
-  it('ohne Formeln: keine Abfrage', async () => {
+  it('without formulas: no query', async () => {
     const { db, log } = fakeDb([row('r1', { a: 1 })]);
     expect(await recomputeBase(db as any, 'page', props, NOW)).toEqual({ rows: 0, changed: 0 });
     expect(log).toHaveLength(0);
   });
-  it('Fehler und Leerwerte: Ergebnis entfernt bzw. als Fehlerwert gespeichert', async () => {
+  it('errors and empty values: result removed or stored as an error value', async () => {
     const f = formula('f', 'prop("A") / prop("B")');
     const { db, log } = fakeDb([row('r1', { a: 1, b: 0 }), row('r2', { f: 5 })]);
     await recomputeBase(db as any, 'page', [...props, f], NOW);
@@ -103,7 +103,7 @@ describe('recomputeBase', () => {
     expect(writes[0]).toContain('"err":"DIV_BY_ZERO"');
     expect(writes[1]).not.toContain('"f"');
   });
-  it('bricht ab, wenn die Rechenschritte das Budget ueberschreiten (nichts wird geschrieben)', async () => {
+  it('aborts when the calculation steps exceed the budget (nothing is written)', async () => {
     const f = formula('f', 'prop("A") * 2 + prop("B") * 3');
     const many = Array.from({ length: 50 }, (_, i) => row('r' + i, { a: i, b: i }));
     const { db, log } = fakeDb(many);

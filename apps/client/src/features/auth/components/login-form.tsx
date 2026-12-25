@@ -25,8 +25,8 @@ import { AuthLayout } from "./auth-layout.tsx";
 
 const formSchema = z.object({
   email: z
-    .email()
-    .min(1, { message: "email is required" }),
+    .email({ message: "Invalid email address" })
+    .min(1, { message: "Email is required" }),
   password: z.string().min(1, { message: "Password is required" }),
 });
 type FormValues = z.infer<typeof formSchema>;
@@ -91,6 +91,7 @@ export function LoginForm() {
                   autoComplete="email"
                   errorProps={{ role: "alert" }}
                   {...form.getInputProps("email")}
+                  error={form.errors.email && t(String(form.errors.email))}
                 />
 
                 <PasswordInput
@@ -107,6 +108,7 @@ export function LoginForm() {
                     tabIndex: 0,
                   }}
                   {...form.getInputProps("password")}
+                  error={form.errors.password && t(String(form.errors.password))}
                 />
 
                 <Group justify="flex-end" mt="sm">

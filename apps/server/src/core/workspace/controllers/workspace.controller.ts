@@ -282,6 +282,7 @@ export class WorkspaceController {
     return this.workspaceInvitationService.resendInvitation(
       revokeInviteDto.invitationId,
       workspace,
+      user,
     );
   }
 
@@ -302,6 +303,7 @@ export class WorkspaceController {
     return this.workspaceInvitationService.revokeInvitation(
       revokeInviteDto.invitationId,
       workspace.id,
+      user,
     );
   }
 
@@ -365,6 +367,7 @@ export class WorkspaceController {
       await this.workspaceInvitationService.getInvitationLinkById(
         inviteDto.invitationId,
         workspace,
+        user,
       );
 
     return { inviteLink };

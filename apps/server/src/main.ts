@@ -1,4 +1,5 @@
 import { baseSecurityHeaders, isOriginAllowed } from './common/helpers/origin-policy';
+import { createContentSecurityPolicy } from './libredoc/common/content-security-policy';
 import { NestFactory, Reflector } from '@nestjs/core';
 import { AppModule } from './app.module';
 import {
@@ -115,6 +116,21 @@ async function bootstrap() {
       done(null, payload);
     });
 
+  const contentSecurityPolicy = createContentSecurityPolicy(environmentService);
+  app
+    .getHttpAdapter()
+    .getInstance()
+    .addHook('onSend', (req, reply, payload, done) => {
+      const type = String(reply.getHeader('content-type') ?? '');
+      if (type.startsWith('text/html') && !req.url.startsWith('/api/')) {
+        reply.header(
+          'Content-Security-Policy',
+          contentSecurityPolicy(reply.getHeader('content-security-policy')),
+        );
+      }
+      done(null, payload);
+    });
+
   app
     .getHttpAdapter()
     .getInstance()
@@ -180,7 +196,6 @@ async function bootstrap() {
   );
 
   app.enableCors({
-    // Antworten gelten nur fuer die eigene Herkunft; gleiche Herkunft braucht kein CORS (der Browser prueft es dann nicht)
     origin: (origin: string | undefined, cb: (err: Error | null, allow: boolean) => void) =>
       cb(null, !origin || isOriginAllowed(origin, undefined)),
     credentials: false,

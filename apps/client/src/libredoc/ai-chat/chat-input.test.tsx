@@ -23,7 +23,7 @@ const setup = (props: Partial<Parameters<typeof ChatInput>[0]> = {}) => {
 };
 
 describe("ChatInput", () => {
-  it("Enter sendet, Umschalt+Enter macht einen Zeilenumbruch, leere Eingabe wird nicht gesendet", () => {
+  it("Enter sends, Shift+Enter adds a line break, an empty input is not sent", () => {
     const { onSend, box } = setup();
     fireEvent.keyDown(box, { key: "Enter" });
     expect(onSend).not.toHaveBeenCalled();
@@ -35,7 +35,7 @@ describe("ChatInput", () => {
     expect(box.value).toBe("");
   });
 
-  it("sendet nicht während der Eingabe per Eingabemethode (IME)", () => {
+  it("does not send during IME composition", () => {
     const { onSend, box } = setup();
     fireEvent.change(box, { target: { value: "かな" } });
     fireEvent.compositionStart(box);
@@ -43,7 +43,7 @@ describe("ChatInput", () => {
     expect(onSend).not.toHaveBeenCalled();
   });
 
-  it("zeigt während der Antwort einen Stopp-Knopf und sendet nicht", () => {
+  it("shows a stop button while the answer streams and does not send", () => {
     const { onSend, onStop, box } = setup({ isStreaming: true });
     fireEvent.change(box, { target: { value: "Frage" } });
     fireEvent.keyDown(box, { key: "Enter" });
@@ -52,7 +52,7 @@ describe("ChatInput", () => {
     expect(onStop).toHaveBeenCalled();
   });
 
-  it("begrenzt die Länge und zeigt den Hinweis zum Datenschutz", () => {
+  it("limits the length and shows the privacy notice", () => {
     const { box } = setup();
     expect(box.maxLength).toBe(2000);
     expect(screen.getByText(/AI service of your organization/)).toBeTruthy();

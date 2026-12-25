@@ -60,7 +60,7 @@ describe('groupsFromClaims', () => {
 describe('safeRedirect', () => {
   it('only allows local paths', () => {
     expect(safeRedirect('/s/space/p/page')).toBe('/s/space/p/page');
-    for (const bad of ['//evil.org', 'https://evil.org', '/\\evil', 'javascript:alert(1)', '', undefined, null]) {
+    for (const bad of ['//evil.org', '/\t/evil.org', '/\n/evil.org', 'https://evil.org', '/\\evil', 'javascript:alert(1)', '', undefined, null]) {
       expect(safeRedirect(bad as any)).toBe('/home');
     }
     expect(safeRedirect('/' + 'a'.repeat(5000))).toHaveLength(1000);
@@ -120,19 +120,18 @@ describe('state and secrets', () => {
     const enc = encryptClientSecret('shh', APP);
     expect(decryptClientSecret(enc, APP)).toBe('shh');
     expect(enc).not.toContain('shh');
-    // der Zustand ist kein Client-Geheimnis und umgekehrt
     expect(() => decryptClientSecret(sealState(data, APP), APP)).toThrow();
   });
 });
 
 describe('pickClientAuth', () => {
-  it('Standard ist client_secret_basic (OpenID-Connect-Vorgabe, so erwartet es z. B. Authelia)', () => {
+  it('default is client_secret_basic (OpenID Connect default, as e.g. Authelia expects)', () => {
     expect(pickClientAuth(undefined)).toBe('basic');
     expect(pickClientAuth([])).toBe('basic');
     expect(pickClientAuth(['client_secret_post', 'client_secret_basic'])).toBe('basic');
     expect(pickClientAuth(['client_secret_basic'])).toBe('basic');
   });
-  it('Post nur, wenn der Anbieter Basic nicht anbietet', () => {
+  it('post only if the provider does not offer basic', () => {
     expect(pickClientAuth(['client_secret_post'])).toBe('post');
     expect(pickClientAuth(['private_key_jwt'])).toBe('basic');
   });

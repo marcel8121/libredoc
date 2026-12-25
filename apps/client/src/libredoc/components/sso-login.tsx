@@ -6,7 +6,7 @@ import { useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useWorkspacePublicDataQuery } from "@/features/workspace/queries/workspace-query.ts";
 import { LdapLoginButton } from "@/libredoc/ldap/ldap-login";
-import { ssoLoginUrl } from "@/libredoc/sso/sso-service";
+import { knownSsoError, ssoLoginUrl } from "@/libredoc/sso/sso-service";
 
 interface Props {
   mode?: "login" | "join";
@@ -14,13 +14,13 @@ interface Props {
 }
 
 export default function SsoLogin({ mode = "login" }: Props) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [params] = useSearchParams();
   const { data } = useWorkspacePublicDataQuery();
   const all = data?.authProviders ?? [];
   const oidc = all.filter((p) => p.type === "oidc");
   const ldap = mode === "login" ? all.filter((p) => p.type === "ldap") : [];
-  const ssoError = params.get("ssoError");
+  const ssoError = knownSsoError(params.get("ssoError"), i18n.exists.bind(i18n));
 
   useEffect(() => {
     if (!ssoError) return;

@@ -1,4 +1,3 @@
-// LibreDoc (AGPL-3.0).
 import api from "@/lib/api-client";
 import type { AiChat, AiChatStreamEvent, ChatInfo } from "../types/ai-chat.types";
 

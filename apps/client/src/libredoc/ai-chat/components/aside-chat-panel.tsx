@@ -1,4 +1,3 @@
-// LibreDoc (AGPL-3.0).
 import { useMatch } from "react-router-dom";
 import { useAtom } from "jotai";
 import { ActionIcon, Group, Title, Tooltip } from "@mantine/core";

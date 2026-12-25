@@ -145,9 +145,44 @@ export const Details = Node.create<DetailsOptions>({
     return {
       setDetails: () => {
         return ({ state, chain }) => {
-          const range = state.selection.$from.blockRange(state.selection.$to);
+          const { $from, $to } = state.selection;
+          const range = $from.blockRange($to);
           if (!range) {
             return false;
+          }
+
+          // a heading becomes the title of the toggle and keeps its level
+          if ($from.parent.type.name === "heading" && $from.sameParent($to)) {
+            const index = $from.index(-1);
+            if (!$from.node(-1).canReplaceWith(index, index + 1, this.type)) {
+              return false;
+            }
+            const title = $from.parent;
+            const from = $from.before();
+            return chain()
+              .insertContentAt(
+                { from, to: $from.after() },
+                {
+                  type: this.name,
+                  attrs: { open: true },
+                  content: [
+                    {
+                      type: "detailsSummary",
+                      attrs: { level: title.attrs.level, id: title.attrs.id ?? null },
+                      content: title.content.toJSON() ?? [],
+                    },
+                    {
+                      type: "detailsContent",
+                      content: [{ type: "paragraph" }],
+                    },
+                  ],
+                },
+              )
+              .setTextSelection({
+                from: from + 2 + $from.parentOffset,
+                to: from + 2 + $to.parentOffset,
+              })
+              .run();
           }
 
           const slice = state.doc.slice(range.start, range.end);
@@ -215,11 +250,22 @@ export const Details = Node.create<DetailsOptions>({
             from: parent.pos,
             to: parent.pos + parent.node.nodeSize,
           };
-          const defaultType = state.doc.resolve(range.from).parent.type
-            .contentMatch.defaultType;
+          const $pos = state.doc.resolve(range.from);
+          const { level, id } = summary[0].node.attrs;
+          const { heading } = state.schema.nodes;
+          const index = $pos.index();
+          const titleType =
+            level && heading && $pos.parent.canReplaceWith(index, index, heading)
+              ? heading
+              : $pos.parent.type.contentMatch.defaultType;
           return chain()
             .insertContentAt(range, [
-              defaultType?.create(null, summary[0].node.content).toJSON(),
+              titleType
+                ?.create(
+                  titleType === heading ? { level, id } : null,
+                  summary[0].node.content,
+                )
+                .toJSON(),
               ...(content[0].node.content.toJSON() ?? []),
             ])
             .setTextSelection(range.from + 1)

@@ -1,0 +1,5 @@
+# Known findings that cannot be fixed yet. Every entry expires, so that it is looked at again.
+# Keep in step with auditConfig in pnpm-workspace.yaml.
+# domutils 4 breaks the HTML import (cheerio)
+CVE-2026-145164 exp:2027-03-31
+CVE-2026-145165 exp:2027-03-31

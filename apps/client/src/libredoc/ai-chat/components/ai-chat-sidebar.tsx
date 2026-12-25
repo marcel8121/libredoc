@@ -1,4 +1,3 @@
-// LibreDoc (AGPL-3.0).
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ActionIcon, Button, Loader, Menu, Text, TextInput, Tooltip } from "@mantine/core";

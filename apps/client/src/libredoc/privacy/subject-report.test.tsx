@@ -18,11 +18,11 @@ beforeAll(() => {
 });
 
 describe("reportFileName", () => {
-  it("nutzt nur Kennung und Datum", () => {
+  it("uses only identifier and date", () => {
     const n = reportFileName("0194a1b2-1111-7000-8000-abcdefabcdef", new Date("2026-12-15T10:00:00Z"));
     expect(n).toBe("subject-report-0194a1b2-1111-7000-8000-abcdefabcdef-2026-12-15.json");
   });
-  it("entfernt Sonderzeichen", () => {
+  it("removes special characters", () => {
     expect(reportFileName("../../etc/passwd", new Date("2026-01-01T00:00:00Z"))).toBe("subject-report-etcpasswd-2026-01-01.json");
   });
 });
@@ -44,7 +44,7 @@ function renderItem(props: any) {
 describe("SubjectReportItem", () => {
   beforeEach(() => post.mockReset());
 
-  it("fragt vor dem Abruf nach und ruft dann den Endpunkt auf", async () => {
+  it("asks before fetching and then calls the endpoint", async () => {
     post.mockResolvedValue({ data: { report: "subject-access" } });
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
     (URL as any).createObjectURL = vi.fn(() => "blob:x");
@@ -58,7 +58,7 @@ describe("SubjectReportItem", () => {
     click.mockRestore();
   });
 
-  it("wird fuer geloeschte Konten nicht angezeigt", () => {
+  it("is not shown for deleted accounts", () => {
     renderItem({ deleted: true });
     expect(screen.queryByText("Subject access report")).toBeNull();
   });

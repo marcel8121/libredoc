@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rauchtest fuer A8 (Schalter fuer Export, Kommentare, oeffentliches Teilen, Papierkorb-Frist) und B18 (Logo)."""
+"""Smoke test for A8 (switches for export, comments, public sharing, trash retention) and B18 (logo)."""
 import json, subprocess, sys, time, urllib.request, urllib.error, http.cookiejar, uuid
 
 B = 'http://localhost:3000/api/'
@@ -33,7 +33,7 @@ sh = lambda c: subprocess.run(c, shell=True, capture_output=True, text=True).std
 q = lambda s: sh(DC + 'db psql -U libredoc -d libredoc -Atc "' + s + '"')
 sh(DC + 'redis redis-cli flushall'); time.sleep(1)
 EM, PW = 'admin@example.org', 'Testpasswort-123!'
-o = S(); st, d = o.post('auth/login', {'email': EM, 'password': PW}); ok('Anmeldung', st == 200, str((st, d)))
+o = S(); st, d = o.post('auth/login', {'email': EM, 'password': PW}); ok('sign-in', st == 200, str((st, d)))
 ws = lambda: o.post('workspace/info')[1]['data']
 settings = lambda: ws().get('settings') or {}
 
@@ -43,69 +43,69 @@ def cleanup():
 cleanup()
 
 st, d = o.post('workspace/entitlements'); feats = set(d['data']['features']) if st == 200 else set()
-ok('Features gemeldet', {'export:controls', 'comment:viewer', 'sharing:controls', 'retention'} <= feats, str(feats))
+ok('features reported', {'export:controls', 'comment:viewer', 'sharing:controls', 'retention'} <= feats, str(feats))
 
 st, d = o.post('spaces/create', {'name': 'Set Test', 'slug': 'settest'}); sid = d['data']['id']
 st, d = o.post('pages/create', {'spaceId': sid, 'title': 'Exportseite'}); pid = d['data']['id']
 exp = lambda c=o: c.post('pages/export', {'pageId': pid, 'format': 'markdown', 'includeChildren': False, 'includeAttachments': False})
 sexp = lambda c=o: c.post('spaces/export', {'spaceId': sid, 'format': 'markdown', 'includeAttachments': False})
 
-# --- Export
-st, d = exp(); ok('Export zunaechst erlaubt', st == 200, str((st, d))[:150])
-st, d = o.post('workspace/update', {'disableExport': True}); ok('Export global gesperrt', st == 200, str((st, d)))
-ok('Einstellung im Arbeitsbereich sichtbar', settings().get('export', {}).get('disabled') is True)
-st, d = exp(); ok('Seiten-Export serverseitig verboten (403)', st == 403, str((st, d))[:150])
-st, d = sexp(); ok('Bereichs-Export serverseitig verboten (403)', st == 403, str((st, d))[:150])
-st, d = o.post('workspace/update', {'disableExport': False}); ok('Export global wieder erlaubt', st == 200)
-st, d = exp(); ok('Export wieder moeglich', st == 200)
-st, d = o.post('spaces/update', {'spaceId': sid, 'disableExport': True}); ok('Export im Bereich gesperrt', st == 200, str((st, d)))
-st, d = exp(); ok('Seiten-Export im gesperrten Bereich verboten (403)', st == 403, str((st, d))[:150])
-st, d = o.post('spaces/update', {'spaceId': sid, 'disableExport': False}); ok('Bereichs-Sperre aufgehoben', st == 200)
+# --- export
+st, d = exp(); ok('export initially allowed', st == 200, str((st, d))[:150])
+st, d = o.post('workspace/update', {'disableExport': True}); ok('export globally locked', st == 200, str((st, d)))
+ok('setting visible in workspace', settings().get('export', {}).get('disabled') is True)
+st, d = exp(); ok('page export forbidden server-side (403)', st == 403, str((st, d))[:150])
+st, d = sexp(); ok('space export forbidden server-side (403)', st == 403, str((st, d))[:150])
+st, d = o.post('workspace/update', {'disableExport': False}); ok('export globally allowed again', st == 200)
+st, d = exp(); ok('export possible again', st == 200)
+st, d = o.post('spaces/update', {'spaceId': sid, 'disableExport': True}); ok('export locked in space', st == 200, str((st, d)))
+st, d = exp(); ok('page export in locked space forbidden (403)', st == 403, str((st, d))[:150])
+st, d = o.post('spaces/update', {'spaceId': sid, 'disableExport': False}); ok('space lock lifted', st == 200)
 
-# --- Kommentare fuer Leser
+# --- comments for readers
 q("delete from users where email='viewer@set.test'")
 o.post('workspace/invites/create', {'emails': ['viewer@set.test'], 'role': 'member', 'groupIds': []})
 iid = q("select id from workspace_invitations where email='viewer@set.test'"); tok = q("select token from workspace_invitations where email='viewer@set.test'")
 v = S(); st, d = v.post('workspace/invites/accept', {'invitationId': iid, 'name': 'viewer', 'password': 'passwort-zwoelf-12', 'token': tok}); v.post('auth/login', {'email': 'viewer@set.test', 'password': 'passwort-zwoelf-12'})
 uid = q("select id from users where email='viewer@set.test'")
-st, d = o.post('spaces/members/add', {'spaceId': sid, 'role': 'reader', 'userIds': [uid], 'groupIds': []}); ok('Leser im Bereich', st == 200, str((st, d)))
+st, d = o.post('spaces/members/add', {'spaceId': sid, 'role': 'reader', 'userIds': [uid], 'groupIds': []}); ok('reader in space', st == 200, str((st, d)))
 comment = lambda: v.post('comments/create', {'pageId': pid, 'content': json.dumps({'type': 'doc', 'content': [{'type': 'paragraph', 'content': [{'type': 'text', 'text': 'Hallo'}]}]}), 'type': 'page'})
-st, d = comment(); ok('Leser darf zunaechst nicht kommentieren (403)', st == 403, str((st, d))[:150])
-st, d = o.post('spaces/update', {'spaceId': sid, 'allowViewerComments': True}); ok('Kommentare fuer Leser erlaubt', st == 200, str((st, d)))
-st, d = comment(); ok('Leser darf jetzt kommentieren', st == 200, str((st, d))[:150])
-st, d = o.post('spaces/update', {'spaceId': sid, 'allowViewerComments': False}); ok('Wieder gesperrt', st == 200)
-st, d = comment(); ok('Leser darf wieder nicht kommentieren (403)', st == 403, str((st, d))[:150])
-st, d = v.post('workspace/update', {'disableExport': True}); ok('Mitglied darf Arbeitsbereich nicht aendern (403)', st == 403, str((st, d))[:100])
-st, d = v.post('spaces/update', {'spaceId': sid, 'disableExport': True}); ok('Leser darf Bereich nicht aendern (403)', st == 403, str((st, d))[:100])
+st, d = comment(); ok('reader may not comment at first (403)', st == 403, str((st, d))[:150])
+st, d = o.post('spaces/update', {'spaceId': sid, 'allowViewerComments': True}); ok('comments for readers allowed', st == 200, str((st, d)))
+st, d = comment(); ok('reader may now comment', st == 200, str((st, d))[:150])
+st, d = o.post('spaces/update', {'spaceId': sid, 'allowViewerComments': False}); ok('locked again', st == 200)
+st, d = comment(); ok('reader may not comment again (403)', st == 403, str((st, d))[:150])
+st, d = v.post('workspace/update', {'disableExport': True}); ok('member may not change the workspace (403)', st == 403, str((st, d))[:100])
+st, d = v.post('spaces/update', {'spaceId': sid, 'disableExport': True}); ok('reader may not change the space (403)', st == 403, str((st, d))[:100])
 
-# --- Oeffentliches Teilen
-st, d = o.post('shares/create', {'pageId': pid, 'includeSubPages': True, 'searchIndexing': False}); ok('Freigabe angelegt', st == 200); key = d['data']['key']
-st, d = o.post('spaces/update', {'spaceId': sid, 'disablePublicSharing': True}); ok('Teilen im Bereich gesperrt', st == 200, str((st, d)))
-ok('Vorhandene Freigabe des Bereichs geloescht', q(f"select count(*) from shares where key='{key}'") == '0')
-st, d = o.post('shares/create', {'pageId': pid, 'includeSubPages': True, 'searchIndexing': False}); ok('Neue Freigabe im gesperrten Bereich verboten (403)', st == 403, str((st, d))[:100])
-st, d = o.post('spaces/update', {'spaceId': sid, 'disablePublicSharing': False}); ok('Bereichs-Teilsperre aufgehoben', st == 200)
-st, d = o.post('shares/create', {'pageId': pid, 'includeSubPages': True, 'searchIndexing': False}); ok('Freigabe wieder moeglich', st == 200)
-st, d = o.post('workspace/update', {'disablePublicSharing': True}); ok('Teilen global gesperrt', st == 200, str((st, d)))
-ok('Alle Freigaben des Arbeitsbereichs geloescht', q(f"select count(*) from shares where space_id='{sid}'") == '0')
-st, d = o.post('shares/create', {'pageId': pid, 'includeSubPages': True, 'searchIndexing': False}); ok('Freigabe global verboten (403)', st == 403)
-st, d = o.post('workspace/update', {'disablePublicSharing': False}); ok('Global wieder erlaubt', st == 200)
+# --- public sharing
+st, d = o.post('shares/create', {'pageId': pid, 'includeSubPages': True, 'searchIndexing': False}); ok('share created', st == 200); key = d['data']['key']
+st, d = o.post('spaces/update', {'spaceId': sid, 'disablePublicSharing': True}); ok('sharing locked in space', st == 200, str((st, d)))
+ok('existing share of the space deleted', q(f"select count(*) from shares where key='{key}'") == '0')
+st, d = o.post('shares/create', {'pageId': pid, 'includeSubPages': True, 'searchIndexing': False}); ok('new share in locked space forbidden (403)', st == 403, str((st, d))[:100])
+st, d = o.post('spaces/update', {'spaceId': sid, 'disablePublicSharing': False}); ok('space sharing lock lifted', st == 200)
+st, d = o.post('shares/create', {'pageId': pid, 'includeSubPages': True, 'searchIndexing': False}); ok('share possible again', st == 200)
+st, d = o.post('workspace/update', {'disablePublicSharing': True}); ok('sharing globally locked', st == 200, str((st, d)))
+ok('all shares of the workspace deleted', q(f"select count(*) from shares where space_id='{sid}'") == '0')
+st, d = o.post('shares/create', {'pageId': pid, 'includeSubPages': True, 'searchIndexing': False}); ok('share globally forbidden (403)', st == 403)
+st, d = o.post('workspace/update', {'disablePublicSharing': False}); ok('globally allowed again', st == 200)
 
-# --- Papierkorb-Frist
-st, d = o.post('workspace/update', {'trashRetentionDays': 90}); ok('Papierkorb-Frist 90 Tage', st == 200 and ws().get('trashRetentionDays') == 90, str((st, d))[:150])
-st, d = o.post('workspace/update', {'trashRetentionDays': 0}); ok('Ungueltige Frist abgelehnt (400)', st == 400, str((st, d))[:150])
-st, d = o.post('workspace/update', {'trashRetentionDays': 30}); ok('Frist zurueck auf 30', st == 200)
+# --- trash retention
+st, d = o.post('workspace/update', {'trashRetentionDays': 90}); ok('trash retention 90 days', st == 200 and ws().get('trashRetentionDays') == 90, str((st, d))[:150])
+st, d = o.post('workspace/update', {'trashRetentionDays': 0}); ok('invalid retention rejected (400)', st == 400, str((st, d))[:150])
+st, d = o.post('workspace/update', {'trashRetentionDays': 30}); ok('retention back to 30', st == 200)
 
-# --- Audit
+# --- audit
 ev = q("select event, changes::text from audit where event like 'workspace.%' or event like 'space.%' order by created_at desc limit 40")
-ok('Audit enthaelt die Aenderungen', 'disableExport' in ev and 'disablePublicSharing' in ev, ev[:300])
+ok('audit contains the changes', 'disableExport' in ev and 'disablePublicSharing' in ev, ev[:300])
 
-# --- B18 Logo
-st, d = o.upload('attachments/upload-image', {'type': 'workspace-icon'}, 'logo.png', PNG); ok('Logo hochgeladen', st == 200, str((st, d))[:200])
-logo = ws().get('logo'); ok('Logo im Arbeitsbereich gesetzt', bool(logo), str(logo))
-pub = S(); st, d = pub.post('workspace/public'); ok('Logo ist in den oeffentlichen Daten (Anmeldeseite)', st == 200 and d['data']['logo'] == logo, str(d)[:200])
-st, raw = pub.req(urllib.request.Request(B + 'attachments/img/workspace-icon/' + logo)); ok('Logo ohne Anmeldung abrufbar', st == 200 and raw[:4] == b'\x89PNG', str(st))
-st, d = v.upload('attachments/upload-image', {'type': 'workspace-icon'}, 'logo.png', PNG); ok('Mitglied darf Logo nicht aendern (403)', st == 403, str((st, d))[:100])
-st, d = o.post('attachments/remove-icon', {'type': 'workspace-icon'}); ok('Logo entfernt', st == 200 and not ws().get('logo'), str((st, d))[:150])
+# --- B18 logo
+st, d = o.upload('attachments/upload-image', {'type': 'workspace-icon'}, 'logo.png', PNG); ok('logo uploaded', st == 200, str((st, d))[:200])
+logo = ws().get('logo'); ok('logo set in workspace', bool(logo), str(logo))
+pub = S(); st, d = pub.post('workspace/public'); ok('logo is in the public data (sign-in page)', st == 200 and d['data']['logo'] == logo, str(d)[:200])
+st, raw = pub.req(urllib.request.Request(B + 'attachments/img/workspace-icon/' + logo)); ok('logo retrievable without sign-in', st == 200 and raw[:4] == b'\x89PNG', str(st))
+st, d = v.upload('attachments/upload-image', {'type': 'workspace-icon'}, 'logo.png', PNG); ok('member may not change the logo (403)', st == 403, str((st, d))[:100])
+st, d = o.post('attachments/remove-icon', {'type': 'workspace-icon'}); ok('logo removed', st == 200 and not ws().get('logo'), str((st, d))[:150])
 
 cleanup()
-print('ALLES OK')
+print('ALL OK')

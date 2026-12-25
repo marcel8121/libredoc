@@ -1,4 +1,5 @@
 // LibreDoc (AGPL-3.0).
+// The core stores the last activity at most every 15 minutes.
 export const ACTIVITY_GRANULARITY_MINUTES = 15;
 export const MIN_IDLE_MINUTES = 30;
 export const DEFAULT_IDLE_MINUTES = 480;
@@ -30,6 +31,7 @@ export function isIdleExpired(
   return now - t > minutes * 60_000;
 }
 
+// Polling must not keep a forgotten browser window signed in.
 export const BACKGROUND_ROUTES: readonly string[] = ['/api/announcements/current'];
 
 export function isBackgroundRequest(rawUrl: string | undefined | null): boolean {

@@ -44,6 +44,10 @@ export type ILdapProviderInput = Partial<Omit<ILdapProvider, "id" | "hasBindPass
 export interface ILdapTestResult {
   ok: boolean;
   message: string;
+  steps: { key: string; status: "ok" | "failed" | "skipped"; message?: string }[];
+  serverType?: "ad" | "generic";
+  suggestedBaseDn?: string;
+  certificate?: { subject: string; issuer: string; validTo: string; altNames: string; fingerprint256: string };
   user?: { dn: string; username: string | null; email: string | null; name: string | null };
   groups?: string[];
   groupError?: string;
@@ -60,8 +64,8 @@ export const createLdapProvider = (data: ILdapProviderInput) =>
 export const updateLdapProvider = (data: ILdapProviderInput & { id: string }) =>
   post<void>("/ldap/providers/update", data);
 export const deleteLdapProvider = (id: string) => post<void>("/ldap/providers/delete", { id });
-export const testLdapProvider = (id: string, username?: string) =>
-  post<ILdapTestResult>("/ldap/providers/test", { id, ...(username ? { username } : {}) });
+export const testLdapConfig = (data: ILdapProviderInput & { id?: string; username?: string }) =>
+  post<ILdapTestResult>("/ldap/providers/test-config", data);
 
 export const ldapLogin = (providerId: string, username: string, password: string) =>
   post<{ userHasMfa?: boolean; requiresMfaSetup?: boolean }>(`/ldap/${providerId}/login`, {

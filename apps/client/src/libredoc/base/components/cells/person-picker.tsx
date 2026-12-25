@@ -1,4 +1,3 @@
-// LibreDoc (AGPL-3.0).
 import { useEffect, useState } from "react";
 import { Group, ScrollArea, Stack, Text, TextInput, UnstyledButton } from "@mantine/core";
 import { IconCheck } from "@tabler/icons-react";
@@ -47,6 +46,8 @@ export function PersonPicker({ spaceId, value, multiple, onChange }: Props) {
         size="xs"
         autoFocus
         placeholder={t("Search people")}
+        // Escape closes this list, not the card around it
+        data-mantine-stop-propagation="true"
         value={query}
         onChange={(e) => setQuery(e.currentTarget.value)}
         aria-label={t("Search people")}

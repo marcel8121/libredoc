@@ -1,4 +1,4 @@
-import { useQuery, UseQueryResult } from "@tanstack/react-query";
+import { QueryClient, useQuery, UseQueryResult } from "@tanstack/react-query";
 import { getCollabToken, verifyUserToken } from "../services/auth-service";
 import { ICollabToken, IVerifyUserToken } from "../types/auth.types";
 import { isAxiosError } from "axios";
@@ -14,6 +14,28 @@ export function useVerifyUserTokenQuery(
     enabled: !!verify.token,
     staleTime: 0,
   });
+}
+
+const sessionOf = (token: string) =>
+  jwtDecode<{ sessionId?: string }>(token).sessionId;
+
+/** After a new sign-in in another tab, the old token belongs to an ended session. */
+export async function renewCollabToken(
+  client: QueryClient,
+  user: Pick<IUser, "id" | "workspaceId"> | undefined,
+  current: string | undefined,
+): Promise<boolean> {
+  if (!user || !current) return false;
+  try {
+    const fresh = await getCollabToken();
+    const claims = jwtDecode<{ sub: string; workspaceId: string }>(fresh.token);
+    if (claims.sub !== user.id || claims.workspaceId !== user.workspaceId) return false;
+    if (sessionOf(fresh.token) === sessionOf(current)) return false;
+    client.setQueryData(["collab-token", user.workspaceId, user.id], fresh);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function useCollabToken(

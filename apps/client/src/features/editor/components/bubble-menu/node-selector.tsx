@@ -27,6 +27,12 @@ import { useEditorState } from "@tiptap/react";
 import { useTranslation } from "react-i18next";
 import { isEditorReady } from "@docmost/editor-ext";
 import clsx from "clsx";
+import {
+  isHeadingLevel,
+  setText,
+  toggleHeading,
+  toggleTitle,
+} from "@/features/editor/utils/heading-commands";
 import classes from "./bubble-menu.module.css";
 
 interface NodeSelectorProps {
@@ -60,14 +66,16 @@ export const NodeSelector: FC<NodeSelectorProps> = ({
         isParagraph: ctx.editor.isActive("paragraph"),
         isBulletList: ctx.editor.isActive("bulletList"),
         isOrderedList: ctx.editor.isActive("orderedList"),
-        isHeading1: ctx.editor.isActive("heading", { level: 1 }),
-        isHeading2: ctx.editor.isActive("heading", { level: 2 }),
-        isHeading3: ctx.editor.isActive("heading", { level: 3 }),
+        isHeading1: isHeadingLevel(ctx.editor, 1),
+        isHeading2: isHeadingLevel(ctx.editor, 2),
+        isHeading3: isHeadingLevel(ctx.editor, 3),
         isTaskItem: ctx.editor.isActive("taskItem"),
         isBlockquote: ctx.editor.isActive("blockquote"),
         isCodeBlock: ctx.editor.isActive("codeBlock"),
         isCallout: ctx.editor.isActive("callout"),
-        isDetails: ctx.editor.isActive("details"),
+        isDetails:
+          ctx.editor.isActive("details") &&
+          !toggleTitle(ctx.editor)?.attrs.level,
         isTransclusionSource: ctx.editor.isActive("transclusionSource"),
       };
     },
@@ -77,8 +85,7 @@ export const NodeSelector: FC<NodeSelectorProps> = ({
     {
       name: "Text",
       icon: IconTypography,
-      command: () =>
-        editor.chain().focus().toggleNode("paragraph", "paragraph").run(),
+      command: () => setText(editor),
       isActive: () =>
         editorState?.isParagraph &&
         !editorState?.isBulletList &&
@@ -87,19 +94,19 @@ export const NodeSelector: FC<NodeSelectorProps> = ({
     {
       name: "Heading 1",
       icon: IconH1,
-      command: () => editor.chain().focus().toggleHeading({ level: 1 }).run(),
+      command: () => toggleHeading(editor, 1),
       isActive: () => editorState?.isHeading1,
     },
     {
       name: "Heading 2",
       icon: IconH2,
-      command: () => editor.chain().focus().toggleHeading({ level: 2 }).run(),
+      command: () => toggleHeading(editor, 2),
       isActive: () => editorState?.isHeading2,
     },
     {
       name: "Heading 3",
       icon: IconH3,
-      command: () => editor.chain().focus().toggleHeading({ level: 3 }).run(),
+      command: () => toggleHeading(editor, 3),
       isActive: () => editorState?.isHeading3,
     },
     {

@@ -1,8 +1,8 @@
-// LibreDoc Test-Hilfe: minimaler OpenAI-kompatibler Dienst (nur fuer Rauchtests, NICHT fuer den Betrieb).
-// POST /v1/chat/completions (stream) antwortet mit "MOCK:" + Grossbuchstaben des Textes zwischen <text>-Markierungen.
-// Besonderheiten im Text: "SLOW" = endlos langsam (Abbruchtest), "ERR401"/"ERR429"/"ERR500" = Fehlerstatus,
-//   "HUGE" = sehr lange Antwort, "REDIRECT" = Weiterleitung auf eine interne Adresse.
-// Test-Endpunkte: GET /_last (letzte Anfrage samt Kopfzeilen), GET /_stats (Zaehler, abgebrochene Verbindungen), POST /_reset.
+// LibreDoc test helper: minimal OpenAI-compatible service (for smoke tests only, NOT for production).
+// POST /v1/chat/completions (stream) answers with "MOCK:" plus the upper-case letters of the text between <text> markers.
+// Special markers in the text: "SLOW" = endlessly slow (abort test), "ERR401"/"ERR429"/"ERR500" = error status,
+//   "HUGE" = very long answer, "REDIRECT" = redirect to an internal address.
+// Test endpoints: GET /_last (last request with headers), GET /_stats (counters, aborted connections), POST /_reset.
 import http from "node:http";
 
 let last = null;

@@ -8,7 +8,6 @@ jest.mock('../ai-provider', () => {
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { streamChat } = require('../ai-provider');
 
-/** Attrappe fuer Kysely: jeder Aufruf gibt die Kette zurueck, `execute*` liefert der Reihe nach die vorbereiteten Ergebnisse. */
 function fakeDb(results: any[] = []) {
   const calls: { fn: string; args: any[] }[] = [];
   const queue = [...results];
@@ -60,28 +59,37 @@ async function collect(gen: AsyncGenerator<any>) {
 }
 
 describe('AiChatService.findPages', () => {
-  it('sucht nichts, wenn die Frage keine Suchwörter hat', async () => {
+  it('searches nothing when the question has no search terms', async () => {
     const { service, calls } = build([]);
     expect(await service.findPages(user, workspace, [])).toEqual([]);
     expect(calls).toHaveLength(0);
   });
 
-  it('nimmt nur Seiten, die die Person lesen darf (Seitenrechte)', async () => {
+  it('uses only pages the person may read (page permissions)', async () => {
     const candidates = [
       { id: 'p1', slugId: 's1', title: 'Offen', icon: null, spaceSlug: 'a', rank: 0.9 },
       { id: 'p2', slugId: 's2', title: 'Eingeschränkt', icon: null, spaceSlug: 'a', rank: 0.8 },
     ];
-    const texts = [{ id: 'p1', intro: 'Anfang', fragments: 'Treffer' }];
+    const intro = 'A'.repeat(400);
+    const texts = [{ id: 'p1', intro, fragments: 'Treffer' }];
     const { service, pagePermissionRepo } = build([candidates, texts], {
       pagePermissionRepo: { filterAccessiblePageIds: jest.fn().mockResolvedValue(['p1']) },
     });
     const pages = await service.findPages(user, workspace, ['reise']);
     expect(pagePermissionRepo.filterAccessiblePageIds).toHaveBeenCalledWith({ pageIds: ['p1', 'p2'], userId: 'u1' });
     expect(pages.map((p) => p.id)).toEqual(['p1']);
-    expect(pages[0].excerpt).toBe('Anfang\n...\nTreffer');
+    expect(pages[0].excerpt).toBe(`${intro}\n...\nTreffer`);
   });
 
-  it('liefert nichts, wenn keine Seite lesbar ist', async () => {
+  it('sends a short page only once', async () => {
+    const page = { id: 'p1', slugId: 's1', title: 'Kurz', icon: null, spaceSlug: 'a', rank: 0.9 };
+    const { service } = build([[page], [{ id: 'p1', intro: 'Ganze Seite', fragments: 'Ganze <b>Seite</b>' }]], {
+      pagePermissionRepo: { filterAccessiblePageIds: jest.fn().mockResolvedValue(['p1']) },
+    });
+    expect((await service.findPages(user, workspace, ['seite']))[0].excerpt).toBe('Ganze Seite');
+  });
+
+  it('returns nothing when no page is readable', async () => {
     const { service } = build([[{ id: 'p2', slugId: 's', title: 'x', icon: null, spaceSlug: 'a', rank: 1 }]], {
       pagePermissionRepo: { filterAccessiblePageIds: jest.fn().mockResolvedValue([]) },
     });
@@ -90,20 +98,20 @@ describe('AiChatService.findPages', () => {
 });
 
 describe('AiChatService.prepareSend', () => {
-  it('verweigert ohne Recht oder Schalter, bevor etwas gespeichert wird', async () => {
+  it('refuses without permission or switch before anything is saved', async () => {
     const { service, calls } = build([], { ai: { prepareChat: jest.fn().mockRejectedValue(new ForbiddenException()) } });
     await expect(service.prepareSend(user, workspace, { content: 'Hallo' })).rejects.toBeInstanceOf(ForbiddenException);
     expect(calls).toHaveLength(0);
   });
 
-  it('fremde Gespräche sind nicht auffindbar', async () => {
+  it('does not find conversations of other people', async () => {
     const { service } = build([undefined]);
     await expect(
       service.prepareSend(user, workspace, { content: 'Hallo', chatId: '8f0c2a62-5d70-4e55-9d3a-5b1f4c2a9e11' }),
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 
-  it('eine Seite ohne Leserecht wird abgelehnt', async () => {
+  it('rejects a page without read permission', async () => {
     const { service } = build([], {
       pageRepo: { findById: jest.fn().mockResolvedValue({ id: 'p', workspaceId: 'w1', spaceId: 's', deletedAt: null, textContent: 'geheim' }) },
       pagePermissionRepo: { canUserAccessPage: jest.fn().mockResolvedValue(false) },
@@ -111,21 +119,20 @@ describe('AiChatService.prepareSend', () => {
     await expect(service.prepareSend(user, workspace, { content: 'Hallo', contextPageId: 'p' })).rejects.toBeInstanceOf(ForbiddenException);
   });
 
-  it('eine Seite aus einem anderen Arbeitsbereich oder gelöscht gilt als nicht vorhanden', async () => {
+  it('treats a deleted page or one from another workspace as missing', async () => {
     for (const page of [{ id: 'p', workspaceId: 'other', spaceId: 's', deletedAt: null }, { id: 'p', workspaceId: 'w1', spaceId: 's', deletedAt: new Date() }]) {
       const { service } = build([], { pageRepo: { findById: jest.fn().mockResolvedValue(page) } });
       await expect(service.prepareSend(user, workspace, { content: 'Hallo', contextPageId: 'p' })).rejects.toBeInstanceOf(NotFoundException);
     }
   });
 
-  it('streamt Antwort mit Quellen, speichert sie und protokolliert nur Zahlen', async () => {
+  it('streams the answer with sources, saves it and logs only numbers', async () => {
     streamChat.mockImplementation(async function* () {
       yield 'Das ';
       yield 'gilt [1].';
     });
     const candidates = [{ id: 'p1', slugId: 's1', title: 'Reisekosten', icon: null, spaceSlug: 'a', rank: 1 }];
     const texts = [{ id: 'p1', intro: 'Reisekosten werden erstattet', fragments: '' }];
-    // Reihenfolge: neuer Chat, Frage speichern (kein execute-Ergebnis noetig), Kandidaten, Texte, Antwort speichern
     const { service, ai, calls } = build([{ id: 'c1' }, undefined, candidates, texts, { id: 'm2' }]);
     const run = await service.prepareSend(user, workspace, { content: 'Was gilt bei Reisekosten?' });
     const events = await collect(run(new AbortController().signal));
@@ -150,7 +157,7 @@ describe('AiChatService.prepareSend', () => {
     expect(saved.args[0].metadata.sources).toHaveLength(1);
   });
 
-  it('speichert bei Abbruch oder Fehler, was schon da war, und meldet den Fehler weiter', async () => {
+  it('saves what was there on abort or error and passes the error on', async () => {
     streamChat.mockImplementation(async function* () {
       yield 'Anfang';
       throw new Error('boom');
@@ -163,7 +170,7 @@ describe('AiChatService.prepareSend', () => {
     expect(saved.args[0].metadata.partial).toBe(true);
   });
 
-  it('Abbruch durch die Person: Teilantwort wird als abgebrochen gespeichert, kein "done"', async () => {
+  it('saves a partial answer as aborted when the person stops it, without "done"', async () => {
     const controller = new AbortController();
     streamChat.mockImplementation(async function* () {
       yield 'Teil';

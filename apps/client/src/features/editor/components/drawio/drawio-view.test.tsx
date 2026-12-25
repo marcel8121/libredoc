@@ -18,6 +18,7 @@ import {
 } from "@/features/attachments/services/diagram-service";
 import DrawioView from "./drawio-view";
 
+vi.stubEnv("DRAWIO_URL", "https://drawio.example.com");
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));

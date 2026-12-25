@@ -19,7 +19,7 @@ export default function WorkspaceSettings() {
 
   return (
     <>
-      <DocumentTitle title="Workspace Settings" />
+      <DocumentTitle title={t("Workspace settings")} />
       <SettingsTitle title={t("General")} />
       <WorkspaceIcon />
       <WorkspaceNameForm />

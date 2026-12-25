@@ -10,8 +10,6 @@ import {
 } from '@nestjs/common';
 import { InjectKysely } from 'nestjs-kysely';
 import { sql } from 'kysely';
-import { RedisService } from '@nestjs-labs/nestjs-ioredis';
-import type Redis from 'ioredis';
 import { validate as isValidUUID } from 'uuid';
 import { FastifyReply, FastifyRequest } from 'fastify';
 import { KyselyDB } from '@docmost/db/types/kysely.types';
@@ -27,6 +25,7 @@ import {
 import { AuditEvent, AuditResource } from '../../common/events/audit-events';
 import { PageAccessService } from '../../core/page/page-access/page-access.service';
 import { libredocDb } from '../database/types';
+import { LoginGuardService } from '../login-guard/login-guard.service';
 import {
   SHARE_EXPIRED,
   SHARE_PASSWORD_INVALID,
@@ -64,19 +63,17 @@ export class ShareGuardService {
     private readonly shareRepo: ShareRepo,
     private readonly pageRepo: PageRepo,
     private readonly pageAccess: PageAccessService,
-    private readonly redisService: RedisService,
+    private readonly loginGuard: LoginGuardService,
     private readonly environmentService: EnvironmentService,
     @Inject(AUDIT_SERVICE) private readonly auditService: IAuditService,
   ) {}
-
-  private get redis(): Redis {
-    return this.redisService.getOrThrow();
-  }
 
   private get appSecret() {
     return this.environmentService.getAppSecret();
   }
 
+  // Shares of parent pages count as well: the strictest one applies.
+  // UNION instead of a depth limit: it ends on loops and still sees deeply nested pages.
   async findProtectedSharesFor(
     pageIdOrSlug: string,
     workspaceId: string,
@@ -90,22 +87,57 @@ export class ShareGuardService {
       passwordHash: string | null;
     }>`
       WITH RECURSIVE anc AS (
-        SELECT p.id, p.parent_page_id, 0 AS level
+        SELECT p.id, p.parent_page_id, true AS direct
         FROM pages p
         WHERE ${start} AND p.deleted_at IS NULL AND p.workspace_id = ${workspaceId}::uuid
-        UNION ALL
-        SELECT p.id, p.parent_page_id, a.level + 1
+        UNION
+        SELECT p.id, p.parent_page_id, false
         FROM pages p
         JOIN anc a ON a.parent_page_id = p.id
-        WHERE p.deleted_at IS NULL AND a.level < 25
+        WHERE p.deleted_at IS NULL
       )
       SELECT s.id AS "shareId", ss.expires_at AS "expiresAt", ss.password_hash AS "passwordHash"
       FROM anc a
       JOIN shares s ON s.page_id = a.id AND s.workspace_id = ${workspaceId}::uuid
       JOIN libredoc_share_settings ss ON ss.share_id = s.id
-      WHERE a.level = 0 OR s.include_sub_pages = true
+      WHERE a.direct OR s.include_sub_pages = true
     `.execute(this.db);
     return rows.rows;
+  }
+
+  /** Pages of the list that have, or inherit, a public link the visitor has not unlocked. */
+  async lockedPageIds(
+    pageIds: string[],
+    workspaceId: string,
+    cookies: Record<string, unknown> | undefined,
+  ): Promise<Set<string>> {
+    const locked = new Set<string>();
+    if (pageIds.length === 0) return locked;
+    const { rows } = await sql<ProtectedShare & { pageId: string }>`
+      WITH RECURSIVE anc AS (
+        SELECT p.id AS page_id, p.id, p.parent_page_id, true AS direct
+        FROM pages p
+        WHERE p.id = ANY(${pageIds}::uuid[]) AND p.workspace_id = ${workspaceId}::uuid
+        UNION
+        SELECT a.page_id, p.id, p.parent_page_id, false
+        FROM pages p
+        JOIN anc a ON a.parent_page_id = p.id
+        WHERE p.deleted_at IS NULL
+      )
+      SELECT a.page_id AS "pageId", s.id AS "shareId", ss.expires_at AS "expiresAt", ss.password_hash AS "passwordHash"
+      FROM anc a
+      JOIN shares s ON s.page_id = a.id AND s.workspace_id = ${workspaceId}::uuid
+      JOIN libredoc_share_settings ss ON ss.share_id = s.id
+      WHERE a.direct OR s.include_sub_pages = true
+    `.execute(this.db);
+    for (const row of rows) {
+      try {
+        this.assertAccess([row], cookies);
+      } catch {
+        locked.add(row.pageId);
+      }
+    }
+    return locked;
   }
 
   assertAccess(
@@ -191,10 +223,9 @@ export class ShareGuardService {
     }
     if (!settings?.passwordHash) return { ok: true };
 
-    await this.assertNotLocked(share.id);
+    await this.takeAttempt(share.id);
     const valid = await comparePasswordHash(password, settings.passwordHash).catch(() => false);
     if (!valid) {
-      await this.registerFailure(share.id);
       this.auditService.logWithContext(
         {
           event: AuditEvent.SHARE_UNLOCK_FAILED,
@@ -218,6 +249,7 @@ export class ShareGuardService {
       );
     }
 
+    await this.loginGuard.returnAttempt(this.failKey(share.id));
     const exp = unlockExpiry(now.getTime(), settings.expiresAt ? new Date(settings.expiresAt) : null);
     res.setCookie(
       unlockCookieName(share.id),
@@ -237,27 +269,12 @@ export class ShareGuardService {
     return `libredoc:share:fail:${shareId}`;
   }
 
-  private async assertNotLocked(shareId: string) {
-    try {
-      const failures = Number((await this.redis.get(this.failKey(shareId))) ?? 0);
-      if (failures >= FAIL_LIMIT) {
-        throw new HttpException(
-          'Too many wrong passwords. Please try again later.',
-          HttpStatus.TOO_MANY_REQUESTS,
-        );
-      }
-    } catch (err) {
-      if (err instanceof HttpException) throw err;
-      this.logger.warn(`Lock state unavailable: ${(err as any)?.message ?? err}`);
-    }
-  }
-
-  private async registerFailure(shareId: string) {
-    try {
-      const key = this.failKey(shareId);
-      await this.redis.multi().incr(key).pexpire(key, FAIL_WINDOW_MS).exec();
-    } catch (err) {
-      this.logger.warn(`Failed attempt not counted: ${(err as any)?.message ?? err}`);
+  private async takeAttempt(shareId: string) {
+    if (!(await this.loginGuard.takeAttempt(this.failKey(shareId), FAIL_LIMIT, FAIL_WINDOW_MS))) {
+      throw new HttpException(
+        'Too many wrong passwords. Please try again later.',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
     }
   }
 

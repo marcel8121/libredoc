@@ -5,7 +5,7 @@
 **/.env*
 **/.nx
 
-# LibreDoc: proprietaerer Docmost-ee-Code gehoert nie ins Image
+# LibreDoc: proprietary Docmost Enterprise code must never end up in the image
 apps/server/src/ee
 apps/client/src/ee
 packages/ee

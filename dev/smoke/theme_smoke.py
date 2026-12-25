@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rauchtest fuer Farbschemata (B17): Speichern von Schema und Akzentfarbe, Whitelist, Injection-Schutz."""
+"""Smoke test for colour schemes (B17): saving scheme and accent colour, allow-list, injection protection."""
 import json, sys, time, subprocess, urllib.request, urllib.error, http.cookiejar
 B = 'http://localhost:3000/api/'
 class S:
@@ -12,19 +12,19 @@ def ok(n, c, x=''):
     print(('OK   ' if c else 'FAIL ') + n, '' if c else x)
     if not c: sys.exit(1)
 subprocess.run('docker compose -f dev/docker-compose.libredoc.yml exec -T redis redis-cli flushall', shell=True, capture_output=True); time.sleep(1)
-o = S(); st, d = o.post('auth/login', {'email': 'admin@example.org', 'password': 'Testpasswort-123!'}); ok('Anmeldung', st == 200)
+o = S(); st, d = o.post('auth/login', {'email': 'admin@example.org', 'password': 'Testpasswort-123!'}); ok('Sign-in', st == 200)
 prefs = lambda: o.post('users/me')[1]['data']['user']['settings']['preferences']
 for tid in ['ocean', 'forest', 'lavender', 'sunset', 'cherry', 'sepia', 'nord', 'midnight', 'graphite', 'standard']:
-    st, d = o.post('users/update', {'libredocTheme': tid}); ok(f'Schema {tid} gespeichert', st == 200 and prefs().get('libredocTheme') == tid, str((st, d))[:150])
+    st, d = o.post('users/update', {'libredocTheme': tid}); ok(f'scheme {tid} saved', st == 200 and prefs().get('libredocTheme') == tid, str((st, d))[:150])
 for bad in ['gibt-es-nicht', 'ocean; drop table users', '', 'OCEAN']:
-    st, d = o.post('users/update', {'libredocTheme': bad}); ok(f'Ungueltiges Schema {bad!r} abgelehnt (400)', st == 400, str((st, d))[:120])
-ok('Schema blieb unveraendert', prefs().get('libredocTheme') == 'standard')
-st, d = o.post('users/update', {'libredocAccent': '#C0FFEE'}); ok('Akzentfarbe gespeichert (klein geschrieben)', st == 200 and prefs().get('libredocAccent') == '#c0ffee', str((st, d))[:150])
+    st, d = o.post('users/update', {'libredocTheme': bad}); ok(f'invalid scheme {bad!r} rejected (400)', st == 400, str((st, d))[:120])
+ok('scheme unchanged', prefs().get('libredocTheme') == 'standard')
+st, d = o.post('users/update', {'libredocAccent': '#C0FFEE'}); ok('accent colour saved (lower case)', st == 200 and prefs().get('libredocAccent') == '#c0ffee', str((st, d))[:150])
 for bad in ['red', '#fff', '#12345g', 'url(javascript:x)', '#c0ffee; background:url(x)', '#c0ffee\n', "#c0ffee'--"]:
-    st, d = o.post('users/update', {'libredocAccent': bad}); ok(f'Ungueltige Akzentfarbe {bad!r} abgelehnt (400)', st == 400, str((st, d))[:120])
-ok('Akzentfarbe blieb unveraendert', prefs().get('libredocAccent') == '#c0ffee')
-st, d = o.post('users/update', {'libredocAccent': ''}); ok('Akzentfarbe zuruecksetzen', st == 200 and prefs().get('libredocAccent') == '')
-# andere Einstellungen bleiben erhalten
-st, d = o.post('users/update', {'fullPageWidth': True}); st2 = prefs(); ok('Andere Einstellungen unberuehrt', st2.get('fullPageWidth') is True and st2.get('libredocTheme') == 'standard', str(st2))
+    st, d = o.post('users/update', {'libredocAccent': bad}); ok(f'invalid accent colour {bad!r} rejected (400)', st == 400, str((st, d))[:120])
+ok('accent colour unchanged', prefs().get('libredocAccent') == '#c0ffee')
+st, d = o.post('users/update', {'libredocAccent': ''}); ok('accent colour reset', st == 200 and prefs().get('libredocAccent') == '')
+# other settings are kept
+st, d = o.post('users/update', {'fullPageWidth': True}); st2 = prefs(); ok('other settings untouched', st2.get('fullPageWidth') is True and st2.get('libredocTheme') == 'standard', str(st2))
 o.post('users/update', {'fullPageWidth': False})
-print('ALLES OK')
+print('ALL OK')

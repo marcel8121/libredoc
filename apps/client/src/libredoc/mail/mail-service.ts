@@ -1,4 +1,3 @@
-// LibreDoc (AGPL-3.0).
 import api from "@/lib/api-client";
 
 export type MailWarning =
@@ -22,11 +21,28 @@ export interface MailStatus {
   hasCredentials: boolean;
   blockedDomains: string[];
   warnings: MailWarning[];
+  managedByServer: boolean;
+  settings: MailForm;
 }
+
+export type MailEncryption = "starttls" | "tls";
+
+export interface MailForm {
+  host: string;
+  port: number | null;
+  encryption: MailEncryption;
+  username: string;
+  fromAddress: string;
+  fromName: string;
+  hasPassword: boolean;
+}
+
+export type MailSettingsInput = Omit<MailForm, "port" | "hasPassword"> & { port: number; password?: string };
 
 export interface TestMailResult {
   sent: boolean;
   reason?: "not-configured" | "recipient-blocked" | "failed";
+  hint?: "auth" | "connection" | "certificate" | "encryption" | "address";
   error?: string;
 }
 
@@ -38,3 +54,9 @@ export const getMailStatus = async (): Promise<MailStatus> =>
 
 export const sendTestMail = async (): Promise<TestMailResult> =>
   (await api.post<TestMailResult>("/mail-settings/test")).data;
+
+export const updateMailSettings = async (input: MailSettingsInput): Promise<MailStatus> =>
+  (await api.post<MailStatus>("/mail-settings/update", input)).data;
+
+export const removeMailSettings = async (): Promise<MailStatus> =>
+  (await api.post<MailStatus>("/mail-settings/remove")).data;

@@ -3,7 +3,6 @@ import { LIBREDOC_FEATURES, LIBREDOC_TIER } from '../../libredoc/features';
 
 @Injectable()
 export class LicenseCheckService {
-  // Es gibt keine Lizenzen: Schluessel werden nie als gueltige EE-Lizenz gewertet.
   isValidEELicense(_licenseKey: string): boolean {
     return false;
   }

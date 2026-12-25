@@ -35,6 +35,10 @@ import {
   normalizeScopes,
 } from './sso.util';
 import { sameEndpoint } from '../common/endpoint';
+import {
+  assertGroupConfigAssignable,
+  assertMayMoveProvider,
+} from '../directory/provider-trust';
 
 export type SsoProviderConfig = {
   id: string;
@@ -127,6 +131,7 @@ export class SsoProviderService {
       dto.groups ?? {},
       dto.groups?.sync === true,
     );
+    await assertGroupConfigAssignable(this.db, workspace.id, user, groups);
     const row = await this.db
       .insertInto('authProviders')
       .values({
@@ -170,6 +175,9 @@ export class SsoProviderService {
         'The issuer was changed. Enter the client secret again.',
       );
     }
+    if (!sameEndpoint(issuer, cfg.issuer) || (dto.clientId ?? cfg.clientId) !== cfg.clientId) {
+      await assertMayMoveProvider(this.db, workspace.id, row.id, user);
+    }
     await this.groupSync.assertGroupsExist(workspace.id, dto.groups);
 
     const g = dto.groups ?? {};
@@ -189,6 +197,7 @@ export class SsoProviderService {
       },
       pick(g.sync, prev.sync),
     );
+    await assertGroupConfigAssignable(this.db, workspace.id, user, groups);
     const secret = dto.clientSecret?.trim();
     await this.db
       .updateTable('authProviders')
@@ -209,6 +218,7 @@ export class SsoProviderService {
             groups,
           ),
         ),
+        creatorId: user.id,
         updatedAt: new Date(),
       } as any)
       .where('id', '=', row.id)

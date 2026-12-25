@@ -1,4 +1,3 @@
-// LibreDoc (AGPL-3.0). Derived from LT4-Docs (https://github.com/Lolotron4/LT4-Docs_a_Docmost-Fork, AGPL-3.0).
 import api from "@/lib/api-client";
 
 export type AiAction =
@@ -41,6 +40,27 @@ export interface AiAdminSettings {
   maxInputChars: number;
   maxOutputTokens: number;
   ratePerMinute: number;
+  managedByServer: boolean;
+  connection: AiConnection;
+}
+
+export type AiServiceType = "ollama" | "openai-compatible";
+
+export interface AiConnection {
+  serviceType: AiServiceType;
+  url: string;
+  model: string;
+  chatModel: string;
+  allowExternal: boolean;
+  hasApiKey: boolean;
+}
+
+export type AiConnectionInput = Omit<AiConnection, "hasApiKey"> & { apiKey?: string; removeApiKey?: boolean };
+
+export interface AiTestResult {
+  ok: boolean;
+  reason?: string;
+  message?: string;
 }
 
 async function post<T>(url: string, body?: unknown): Promise<T> {
@@ -52,6 +72,9 @@ export const getAiStatus = () => post<AiStatus>("/ai/status");
 export const getAiAdminSettings = () => post<AiAdminSettings>("/ai/settings");
 export const updateAiSettings = (data: { enabled?: boolean; chat?: boolean; notice?: string }) =>
   post<AiAdminSettings>("/ai/settings/update", data);
+export const saveAiConnection = (data: AiConnectionInput) => post<AiAdminSettings>("/ai/settings/connection", data);
+export const removeAiConnection = () => post<AiAdminSettings>("/ai/settings/connection/remove");
+export const testAiConnection = () => post<AiTestResult>("/ai/settings/test");
 
 const STREAM_ERROR = "\u0000LIBREDOC_AI_ERROR:";
 

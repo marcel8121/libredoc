@@ -1,4 +1,3 @@
-// LibreDoc (AGPL-3.0).
 import { Group, Text } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 import { CustomAvatar } from "@/components/ui/custom-avatar.tsx";

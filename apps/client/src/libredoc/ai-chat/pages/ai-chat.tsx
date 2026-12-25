@@ -1,4 +1,3 @@
-// LibreDoc (AGPL-3.0).
 import { useParams, Navigate, Link } from "react-router-dom";
 import { ErrorBoundary } from "react-error-boundary";
 import { useAtomValue } from "jotai";

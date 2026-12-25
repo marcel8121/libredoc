@@ -15,6 +15,13 @@ import {
 } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { canInsertAtSelection } from "../fixed-toolbar.utils";
+import {
+  canSetText,
+  canToggleHeading,
+  isHeadingLevel,
+  setText,
+  toggleHeading,
+} from "@/features/editor/utils/heading-commands";
 import classes from "../fixed-toolbar.module.css";
 
 const blockLabels = [
@@ -36,9 +43,9 @@ export const BlockTypeGroup: FC<Props> = ({ editor }) => {
   const state = useEditorState({
     editor,
     selector: (ctx) => ({
-      isHeading1: !!ctx.editor?.isActive("heading", { level: 1 }),
-      isHeading2: !!ctx.editor?.isActive("heading", { level: 2 }),
-      isHeading3: !!ctx.editor?.isActive("heading", { level: 3 }),
+      isHeading1: !!ctx.editor && isHeadingLevel(ctx.editor, 1),
+      isHeading2: !!ctx.editor && isHeadingLevel(ctx.editor, 2),
+      isHeading3: !!ctx.editor && isHeadingLevel(ctx.editor, 3),
       isBlockquote: !!ctx.editor?.isActive("blockquote"),
       isCodeBlock: !!ctx.editor?.isActive("codeBlock"),
     }),
@@ -87,40 +94,24 @@ function BlockTypeMenuItems({ editor }: { editor: Editor }) {
     <>
       <Menu.Item
         leftSection={<IconTypography size={16} />}
-        disabled={!editor.can().toggleNode("paragraph", "paragraph")}
-        onClick={() =>
-          editor.chain().focus().toggleNode("paragraph", "paragraph").run()
-        }
+        disabled={!canSetText(editor)}
+        onClick={() => setText(editor)}
       >
         {t("Text")}
       </Menu.Item>
-      <Menu.Item
-        leftSection={<IconH1 size={16} />}
-        disabled={!editor.can().toggleHeading({ level: 1 })}
-        onClick={() =>
-          editor.chain().focus().toggleHeading({ level: 1 }).run()
-        }
-      >
-        {t("Heading 1")}
-      </Menu.Item>
-      <Menu.Item
-        leftSection={<IconH2 size={16} />}
-        disabled={!editor.can().toggleHeading({ level: 2 })}
-        onClick={() =>
-          editor.chain().focus().toggleHeading({ level: 2 }).run()
-        }
-      >
-        {t("Heading 2")}
-      </Menu.Item>
-      <Menu.Item
-        leftSection={<IconH3 size={16} />}
-        disabled={!editor.can().toggleHeading({ level: 3 })}
-        onClick={() =>
-          editor.chain().focus().toggleHeading({ level: 3 }).run()
-        }
-      >
-        {t("Heading 3")}
-      </Menu.Item>
+      {([1, 2, 3] as const).map((level) => {
+        const Icon = [IconH1, IconH2, IconH3][level - 1];
+        return (
+          <Menu.Item
+            key={level}
+            leftSection={<Icon size={16} />}
+            disabled={!canToggleHeading(editor, level)}
+            onClick={() => toggleHeading(editor, level)}
+          >
+            {t(`Heading ${level}`)}
+          </Menu.Item>
+        );
+      })}
       <Menu.Item
         leftSection={<IconBlockquote size={16} />}
         disabled={!editor.can().toggleBlockquote()}

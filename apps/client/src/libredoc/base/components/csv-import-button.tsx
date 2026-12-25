@@ -1,4 +1,3 @@
-// LibreDoc (AGPL-3.0).
 import { useRef } from "react";
 import { Button, FileButton } from "@mantine/core";
 import { IconCheck, IconFileTypeCsv, IconX } from "@tabler/icons-react";

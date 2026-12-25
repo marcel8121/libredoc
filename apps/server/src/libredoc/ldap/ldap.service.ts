@@ -12,6 +12,18 @@ import { InjectKysely } from 'nestjs-kysely';
 import { FastifyReply } from 'fastify';
 import { randomBytes } from 'node:crypto';
 import { Client } from 'ldapts';
+import {
+  CertificateInfo,
+  certificateInfo,
+  closeLdapClient,
+  createLdapClient,
+  explainLdapError,
+  isInvalidCredentials,
+  isLdapResultError,
+  normaliseCaBundle,
+  peerCertificate,
+  secureConnection,
+} from './ldap-connection';
 import { KyselyDB } from '@docmost/db/types/kysely.types';
 import { executeTx } from '@docmost/db/utils';
 import { UserRepo } from '@docmost/db/repos/user/user.repo';
@@ -29,6 +41,7 @@ import {
   AUDIT_SERVICE,
   IAuditService,
 } from '../../integrations/audit/audit.service';
+import { asAuditEvent, LibredocAuditEvent } from '../audit/libredoc-audit-events';
 import { AuditEvent, AuditResource } from '../../common/events/audit-events';
 import { LoginGuardService } from '../login-guard/login-guard.service';
 import { lockIdFor } from '../login-guard/login-limits';
@@ -36,8 +49,15 @@ import { MfaService } from '../mfa/mfa.service';
 import { decryptSecret, encryptSecret } from '../common/secret-crypto';
 import { sameEndpoint } from '../common/endpoint';
 import {
+  assertGroupConfigAssignable,
+  assertMayMoveProvider,
+  hasUnprovenEmail,
+  providerMayLink,
+} from '../directory/provider-trust';
+import {
   CreateLdapProviderDto,
   LdapProviderFieldsDto,
+  TestLdapConfigDto,
   UpdateLdapProviderDto,
 } from './ldap.dto';
 import {
@@ -52,12 +72,14 @@ import {
   isSecureTransport,
   LdapAttributeMap,
   ldapSubject,
+  normaliseLoginName,
   normalizeGroupConfig,
   passesRequiredGroup,
 } from './ldap.util';
 
 const PURPOSE_BIND = 'ldap-bind';
-const TIMEOUT_MS = 8000;
+const AD_CAPABILITY = '1.2.840.113556.1.4.800';
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const NOT_SECURE =
   'Unencrypted LDAP is not allowed. Use ldaps:// or ldap:// with StartTLS.';
 
@@ -84,6 +106,25 @@ type LdapEntry = {
   username: string | null;
   email: string | null;
   name: string | null;
+  principalName: string | null;
+};
+
+export type LdapTestStep = {
+  key: 'connect' | 'bind' | 'search' | 'user' | 'groups';
+  status: 'ok' | 'failed' | 'skipped';
+  message?: string;
+};
+
+export type LdapTestResult = {
+  ok: boolean;
+  message: string;
+  steps: LdapTestStep[];
+  serverType?: 'ad' | 'generic';
+  suggestedBaseDn?: string;
+  certificate?: CertificateInfo;
+  user?: { dn: string; username: string; email: string; name: string };
+  groups?: string[];
+  groupError?: string;
 };
 
 class LdapUserError extends Error {}
@@ -155,6 +196,7 @@ export class LdapService {
     const cols = this.columns(dto, null);
     this.assertTransport(cols.ldapUrl, cols.ldapTlsEnabled);
     await this.groupSync.assertGroupsExist(workspace.id, dto.groups);
+    await assertGroupConfigAssignable(this.db, workspace.id, user, this.groupsOf(cols));
     const row = await this.db
       .insertInto('authProviders')
       .values({
@@ -175,7 +217,11 @@ export class LdapService {
     if (dto.isEnabled === false && row.isEnabled) {
       await this.assertNotLastEnforced(workspace, row.id);
     }
-    const cols = this.columns(dto, this.toConfig(row, false));
+    const current = this.toConfig(row, false);
+    const cols = this.columns(dto, current);
+    if (!sameEndpoint(cols.ldapUrl, row.ldapUrl) || cols.ldapTlsCaCert !== current.caCert) {
+      await assertMayMoveProvider(this.db, workspace.id, row.id, user);
+    }
     if (
       row.ldapBindPassword &&
       !dto.bindPassword?.length &&
@@ -187,9 +233,10 @@ export class LdapService {
     }
     this.assertTransport(cols.ldapUrl, cols.ldapTlsEnabled);
     await this.groupSync.assertGroupsExist(workspace.id, dto.groups);
+    await assertGroupConfigAssignable(this.db, workspace.id, user, this.groupsOf(cols));
     await this.db
       .updateTable('authProviders')
-      .set({ ...cols, updatedAt: new Date() } as any)
+      .set({ ...cols, creatorId: user.id, updatedAt: new Date() } as any)
       .where('id', '=', row.id)
       .execute();
     this.auditProvider(AuditEvent.SSO_PROVIDER_UPDATED, row.id, {
@@ -218,60 +265,167 @@ export class LdapService {
     });
   }
 
+  /** Tests a saved provider. */
   async test(user: User, workspace: Workspace, id: string, username?: string) {
     this.assertAdmin(user, workspace);
     const cfg = this.toConfig(await this.findRow(workspace.id, id), true);
-    if (!isSecureTransport(cfg.url, cfg.startTls)) {
-      return { ok: false, message: NOT_SECURE };
+    return this.runTest(cfg, username);
+  }
+
+  /** Tests form values that have not been saved yet. */
+  async testConfig(user: User, workspace: Workspace, dto: TestLdapConfigDto) {
+    this.assertAdmin(user, workspace);
+    const saved = dto.id
+      ? this.toConfig(await this.findRow(workspace.id, dto.id), true)
+      : null;
+    if (
+      saved?.bindPassword &&
+      !dto.bindPassword?.length &&
+      !sameEndpoint(dto.url, saved.url)
+    ) {
+      throw new BadRequestException(
+        'The server address was changed. Enter the bind password again.',
+      );
     }
-    const client = this.client(cfg);
+    const cols = this.columns(dto, saved);
+    const cfg = this.toConfig(
+      { ...cols, id: dto.id, workspaceId: workspace.id, ldapBindPassword: null },
+      false,
+    );
+    cfg.bindPassword = dto.bindPassword?.length
+      ? dto.bindPassword
+      : (saved?.bindPassword ?? '');
+    return this.runTest(cfg, dto.username);
+  }
+
+  private async runTest(
+    cfg: LdapConfig,
+    username?: string,
+  ): Promise<LdapTestResult> {
+    if (!isSecureTransport(cfg.url, cfg.startTls)) {
+      return { ok: false, message: NOT_SECURE, steps: [] };
+    }
+    const result: LdapTestResult = {
+      ok: true,
+      message: 'Connection and service account work.',
+      steps: [],
+    };
+    const client = createLdapClient(cfg);
+    let step: LdapTestStep['key'] = 'connect';
+    const done = (status: LdapTestStep['status'], message?: string) =>
+      result.steps.push({ key: step, status, message });
+    const fail = (message: string) => {
+      done('failed', message);
+      result.ok = false;
+      result.message = message;
+    };
     try {
-      await this.connect(client, cfg);
-      if (!username) {
-        return { ok: true, message: 'Connection and service account work.' };
+      await secureConnection(client, cfg);
+      Object.assign(result, await this.readRootDse(client));
+      result.certificate = peerCertificate(client);
+      done('ok');
+
+      step = 'bind';
+      if (cfg.bindDn) await client.bind(cfg.bindDn, cfg.bindPassword);
+      done(cfg.bindDn ? 'ok' : 'skipped');
+
+      step = 'search';
+      if (!cfg.baseDn) {
+        done('skipped');
+        return result;
       }
+      await client.search(cfg.baseDn, { scope: 'base', attributes: ['1.1'] });
+      done('ok');
+
+      if (!username) return result;
+      step = 'user';
       const entries = await this.searchUser(client, cfg, username);
-      if (entries.length === 0) {
-        return { ok: false, message: 'No user found with this name.' };
-      }
-      if (entries.length > 1) {
-        return {
-          ok: false,
-          message:
-            'More than one user matches. Make the search filter stricter.',
-        };
+      if (entries.length !== 1) {
+        fail(
+          entries.length === 0
+            ? 'No user found with this name.'
+            : 'More than one user matches. Make the search filter stricter.',
+        );
+        return result;
       }
       const e = entries[0];
-      let groups: string[] | undefined;
-      let groupError: string | undefined;
+      result.message = 'User found.';
+      result.user = {
+        dn: e.dn,
+        username: e.username,
+        email: e.email ?? e.principalName,
+        name: e.name,
+      };
+      done('ok');
+
+      step = 'groups';
       try {
-        groups = (await this.searchGroups(client, cfg, e)).map(
-          (g) => g.name ?? g.dn,
-        );
+        const found = await this.searchGroups(client, cfg, e);
+        result.groups = found.map((g) => g.name ?? g.dn);
+        done('ok');
       } catch (err: any) {
-        groupError = this.describeError(err);
+        result.groupError = explainLdapError(err, cfg);
+        done('failed', result.groupError);
       }
+      return result;
+    } catch (err: any) {
+      result.certificate ??= certificateInfo(err?.cert);
+      fail(explainLdapError(err, cfg));
+      return result;
+    } finally {
+      await closeLdapClient(client);
+      this.auditService.log({
+        event: asAuditEvent(LibredocAuditEvent.SSO_PROVIDER_TESTED),
+        resourceType: AuditResource.SSO_PROVIDER,
+        resourceId: cfg.id,
+        metadata: {
+          type: 'ldap',
+          url: cfg.url,
+          ok: result.ok,
+          failedStep: result.steps.find((s) => s.status === 'failed')?.key,
+          userLookup: !!username,
+        },
+      });
+    }
+  }
+
+  /** Reads what the server says about itself. Some servers forbid this. */
+  private async readRootDse(
+    client: Client,
+  ): Promise<Pick<LdapTestResult, 'serverType' | 'suggestedBaseDn'>> {
+    try {
+      const { searchEntries } = await client.search('', {
+        scope: 'base',
+        attributes: [
+          'defaultNamingContext',
+          'namingContexts',
+          'supportedCapabilities',
+        ],
+      });
+      const dse = searchEntries[0] ?? ({} as any);
+      const capabilities = [dse.supportedCapabilities].flat().map(String);
       return {
-        ok: true,
-        message: 'User found.',
-        user: { dn: e.dn, username: e.username, email: e.email, name: e.name },
-        groups,
-        groupError,
+        serverType: capabilities.includes(AD_CAPABILITY) ? 'ad' : 'generic',
+        suggestedBaseDn:
+          firstValue(dse.defaultNamingContext) ??
+          firstValue(dse.namingContexts) ??
+          undefined,
       };
     } catch (err: any) {
-      return { ok: false, message: this.describeError(err) };
-    } finally {
-      await client.unbind().catch(() => undefined);
+      if (isLdapResultError(err)) return {};
+      throw err;
     }
   }
 
   async login(
     workspace: Workspace,
     providerId: string,
-    username: string,
+    loginName: string,
     password: string,
     res: FastifyReply,
   ) {
+    // The lock must see the same name as the search, or DOMAIN prefixes would bypass it
+    const username = normaliseLoginName(loginName);
     const row = await this.db
       .selectFrom('authProviders')
       .selectAll()
@@ -311,7 +465,7 @@ export class LdapService {
         );
         throw err;
       }
-      this.logger.warn(`LDAP sign-in failed: ${this.describeError(err)}`);
+      this.logger.warn(`LDAP sign-in failed: ${explainLdapError(err, cfg)}`);
       throw new BadRequestException(
         'The directory server could not be reached. Please try again later.',
       );
@@ -341,6 +495,7 @@ export class LdapService {
       throw err;
     }
 
+    await this.loginGuard.assertNotLocked(workspace.id, lockId);
     await this.loginGuard.registerSuccess(workspace.id, lockId);
 
     if (cfg.groups.sync && dirGroups) {
@@ -371,7 +526,7 @@ export class LdapService {
     username: string,
     password: string,
   ): Promise<{ entry: LdapEntry; groups: DirGroup[] | null }> {
-    const client = this.client(cfg);
+    const client = createLdapClient(cfg);
     try {
       await this.connect(client, cfg);
       const entries = await this.searchUser(client, cfg, username);
@@ -386,41 +541,26 @@ export class LdapService {
           groups = await this.searchGroups(client, cfg, entry);
         } catch (err: any) {
           if (cfg.groups.requiredGroup) throw err;
-          this.logger.error(`Group lookup failed: ${this.describeError(err)}`);
+          this.logger.error(`Group lookup failed: ${explainLdapError(err, cfg)}`);
         }
       }
 
       try {
         await client.bind(entry.dn, password);
       } catch (err: any) {
-        if (this.isInvalidCredentials(err)) {
+        if (isInvalidCredentials(err)) {
           throw new UnauthorizedException('Username or password is wrong.');
         }
         throw err;
       }
       return { entry, groups };
     } finally {
-      await client.unbind().catch(() => undefined);
+      await closeLdapClient(client);
     }
-  }
-
-  private client(cfg: LdapConfig) {
-    return new Client({
-      url: cfg.url,
-      timeout: TIMEOUT_MS,
-      connectTimeout: TIMEOUT_MS,
-      tlsOptions: this.tlsOptions(cfg),
-    });
-  }
-
-  private tlsOptions(cfg: LdapConfig) {
-    return cfg.caCert ? { ca: [cfg.caCert] } : {};
   }
 
   private async connect(client: Client, cfg: LdapConfig) {
-    if (cfg.startTls && cfg.url.toLowerCase().startsWith('ldap://')) {
-      await client.startTLS(this.tlsOptions(cfg));
-    }
+    await secureConnection(client, cfg);
     if (cfg.bindDn) await client.bind(cfg.bindDn, cfg.bindPassword);
   }
 
@@ -429,8 +569,18 @@ export class LdapService {
     const { searchEntries } = await client
       .search(cfg.baseDn, {
         scope: 'sub',
-        filter: buildLdapFilter(cfg.userSearchFilter, username),
-        attributes: [a.username, a.email, a.name, 'entryUUID', 'objectGUID'],
+        filter: buildLdapFilter(
+          cfg.userSearchFilter,
+          normaliseLoginName(username),
+        ),
+        attributes: [
+          a.username,
+          a.email,
+          a.name,
+          'entryUUID',
+          'objectGUID',
+          'userPrincipalName',
+        ],
         explicitBufferAttributes: ['objectGUID'],
         sizeLimit: 2,
         timeLimit: 8,
@@ -448,6 +598,9 @@ export class LdapService {
         username: firstValue(e[a.username]),
         email: firstValue(e[a.email])?.toLowerCase() ?? null,
         name: firstValue(e[a.name]),
+        principalName: Buffer.isBuffer(e.objectGUID)
+          ? (firstValue(e.userPrincipalName)?.toLowerCase() ?? null)
+          : null,
       }),
     );
   }
@@ -493,16 +646,35 @@ export class LdapService {
       return user;
     }
 
-    if (!entry.email) {
+    const email =
+      entry.email ??
+      (EMAIL_RE.test(entry.principalName ?? '') ? entry.principalName : null);
+    if (!email) {
       throw new LdapUserError(
         'The directory entry has no email address. Ask an admin.',
       );
     }
 
-    const existing = await this.userRepo.findByEmail(entry.email, workspace.id);
+    const existing = await this.userRepo.findByEmail(email, workspace.id);
     if (existing) {
+      // A principal name is no proof of owning the address
+      if (!entry.email) {
+        throw new LdapUserError(
+          'The directory entry has no email address. Ask an admin.',
+        );
+      }
       if (isUserDisabled(existing)) {
         throw new LdapUserError('This account is deactivated.');
+      }
+      if (hasUnprovenEmail(existing)) {
+        throw new LdapUserError(
+          'An account with this email exists, but the address was never confirmed. Ask an admin.',
+        );
+      }
+      if (!(await providerMayLink(this.db, workspace.id, cfg.id, existing))) {
+        throw new LdapUserError(
+          'This account has more rights than the person who set up this sign-in. An owner must save the provider settings once.',
+        );
       }
       await this.insertLink(existing.id, workspace.id, cfg.id, entry.subject);
       return existing;
@@ -517,12 +689,12 @@ export class LdapService {
     return executeTx(this.db, async (trx) => {
       const user = await this.signupService.signup(
         {
-          name: (entry.name || entry.username || entry.email.split('@')[0]).slice(
+          name: (entry.name || entry.username || email.split('@')[0]).slice(
             0,
             50,
           ),
-          email: entry.email,
-          password: randomBytes(32).toString('base64url') + 'Aa1!',
+          email,
+          password: randomBytes(48).toString('base64url') + 'Aa1!',
         },
         workspace.id,
         trx,
@@ -575,6 +747,14 @@ export class LdapService {
   private assertTransport(url: string, startTls: boolean) {
     if (!isSecureTransport(url, startTls)) {
       throw new BadRequestException(NOT_SECURE);
+    }
+  }
+
+  private checkedCa(caCert: string | null) {
+    try {
+      return normaliseCaBundle(caCert);
+    } catch (err: any) {
+      throw new BadRequestException(err.message);
     }
   }
 
@@ -663,12 +843,19 @@ export class LdapService {
         ) || DEFAULT_LDAP_FILTER,
       ldapUserAttributes: JSON.stringify(attrs),
       ldapTlsEnabled: startTls,
-      ldapTlsCaCert: pick(dto.caCert, current?.caCert ?? null)?.trim() || null,
+      ldapTlsCaCert:
+        dto.caCert === undefined
+          ? (current?.caCert ?? null)
+          : this.checkedCa(dto.caCert),
       allowSignup: pick(dto.allowSignup, current?.allowSignup ?? false),
       isEnabled: pick(dto.isEnabled, current?.isEnabled ?? true),
       groupSync: groups.sync,
       ldapConfig: JSON.stringify({ groups: { ...groups, sync: undefined } }),
     };
+  }
+
+  private groupsOf(cols: { ldapConfig: string; groupSync: boolean }) {
+    return normalizeGroupConfig(JSON.parse(cols.ldapConfig).groups, cols.groupSync);
   }
 
   private toConfig(row: any, withSecret: boolean): LdapConfig {
@@ -699,25 +886,5 @@ export class LdapService {
       isEnabled: row.isEnabled,
       groups: normalizeGroupConfig(raw?.groups, row.groupSync === true),
     };
-  }
-
-  private isInvalidCredentials(err: any) {
-    return err?.code === 49 || /invalid ?credentials/i.test(err?.message ?? '');
-  }
-
-  private describeError(err: any): string {
-    if (this.isInvalidCredentials(err)) {
-      return 'The service account (bind DN or password) was rejected.';
-    }
-    const msg = String(err?.message ?? err);
-    if (/ECONNREFUSED|ENOTFOUND|EHOSTUNREACH|timeout|timed out/i.test(msg)) {
-      return 'The directory server could not be reached.';
-    }
-    if (/certificate|self.signed|TLS|SSL/i.test(msg)) {
-      return 'The TLS connection failed. Check the certificate (CA).';
-    }
-    if (/no such object/i.test(msg)) return 'The base DN was not found.';
-    if (/filter/i.test(msg)) return 'The search filter is invalid.';
-    return msg.slice(0, 200);
   }
 }

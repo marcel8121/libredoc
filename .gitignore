@@ -43,6 +43,6 @@ lerna-debug.log*
 .nx/cache
 dev/ldap-certs/
 
-# Sicherungen und Testberichte (enthalten Daten bzw. werden erzeugt)
-deploy/backups/
-dev/a11y/axe-report.json*
+# Backups and test reports (contain data or are generated)
+dev/a11y/axe-report.json
+/.export*

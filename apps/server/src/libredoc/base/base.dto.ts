@@ -1,4 +1,3 @@
-// LibreDoc (AGPL-3.0). Derived from LT4-Docs (https://github.com/Lolotron4/LT4-Docs_a_Docmost-Fork, AGPL-3.0).
 import {
   ArrayMaxSize,
   IsArray,
@@ -11,7 +10,7 @@ import {
   IsUUID,
   MaxLength,
 } from 'class-validator';
-import { PROPERTY_TYPES, PropertyType, VIEW_TYPES, ViewType } from './base.util';
+import { MAX_OPTIONS, PROPERTY_TYPES, PropertyType, VIEW_TYPES, ViewType } from './base.util';
 
 export const BASE_TEMPLATES = ['table', 'kanban', 'calendar'] as const;
 export type BaseTemplateName = (typeof BASE_TEMPLATES)[number];
@@ -84,6 +83,13 @@ export class UpdatePropertyDto extends BasePageDto {
   @IsOptional()
   @IsObject()
   typeOptions?: Record<string, unknown>;
+
+  /** Options the editor knew about; any other option was added meanwhile and is kept. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(MAX_OPTIONS)
+  @IsString({ each: true })
+  knownOptionIds?: string[];
 }
 
 export class PropertyIdDto extends BasePageDto {

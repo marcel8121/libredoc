@@ -1,3 +1,4 @@
+import { isIdleExpired } from '../libredoc/session/session-policy';
 import {
   Inject,
   Injectable,
@@ -22,6 +23,7 @@ import {
   getSpaceRoomName,
   getUserRoomName,
 } from './ws.utils';
+import { CollabAccessService } from '../collaboration/services/collab-access.service';
 import { BaseRealtimeBridge } from './base-realtime.bridge';
 
 @Injectable()
@@ -36,6 +38,7 @@ export class WsService {
     private readonly baseRealtime: BaseRealtimeBridge,
     private readonly userRepo: UserRepo,
     private readonly userSessionRepo: UserSessionRepo,
+    private readonly collabAccess: CollabAccessService,
   ) {}
 
   setServer(server: Server): void {
@@ -59,7 +62,8 @@ export class WsService {
       token.sessionId &&
       (!session ||
         session.userId !== token.sub ||
-        session.workspaceId !== token.workspaceId)
+        session.workspaceId !== token.workspaceId ||
+        isIdleExpired(session))
     ) {
       throw new UnauthorizedException();
     }
@@ -156,10 +160,12 @@ export class WsService {
 
   disconnectUser(userId: string): void {
     this.server.in(getUserRoomName(userId)).disconnectSockets(true);
+    void this.collabAccess.recheckAccess({ userIds: [userId] });
   }
 
   disconnectSession(sessionId: string): void {
     this.server.in(getSessionRoomName(sessionId)).disconnectSockets(true);
+    void this.collabAccess.recheckAccess({ sessionIds: [sessionId] });
   }
 
   disconnectOtherSessions(userId: string, currentSessionId: string): void {
@@ -167,6 +173,7 @@ export class WsService {
       .in(getUserRoomName(userId))
       .except(getSessionRoomName(currentSessionId))
       .disconnectSockets(true);
+    void this.collabAccess.recheckAccess({ userIds: [userId] });
   }
 
   async removeUsersWithoutSpaceAccess(

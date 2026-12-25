@@ -29,12 +29,13 @@ export class MailService {
       message.text = await render(message.template, { plainText: true });
     }
 
-    let from = this.environmentService.getMailFromAddress();
+    const saved = await this.mailDriver.getSender?.(); // LibreDoc
+    let from = saved?.address ?? this.environmentService.getMailFromAddress();
     if (message.from) {
       from = message.from;
     }
 
-    const sender = `${this.environmentService.getMailFromName()} <${from}> `;
+    const sender = `${saved?.name ?? this.environmentService.getMailFromName()} <${from}> `;
     await this.mailDriver.sendMail({ from: sender, ...message });
   }
 

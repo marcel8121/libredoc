@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Backup/Restore-Test (Ende zu Ende) mit deploy/backup.sh und deploy/restore.sh in einem Wegwerf-Stack.
+"""End-to-end backup/restore test with scripts/backup.sh and scripts/restore.sh in a throwaway stack.
 
-Ablauf: Stack starten, Konto/Inhalte/Anhang/Datenbank-Tabelle anlegen -> sichern -> Stack samt Volumes ZERSTOEREN -> leeren Stack starten
--> wiederherstellen -> pruefen, dass alles identisch zurueck ist (auch die bestehende Anmeldung). Dazu Negativtests: veraenderte Sicherung
-wird abgelehnt, verschluesselte Sicherung mit falscher Passphrase wird abgelehnt, beides ohne etwas zu veraendern.
+Flow: start the stack, create account, content, attachment and database table -> back up -> DESTROY the stack with its volumes -> start an empty stack
+-> restore -> check that everything is back unchanged (including the existing sign-in). Negative tests: a modified backup is rejected,
+an encrypted backup with the wrong passphrase is rejected, both without changing anything.
 
-Aufruf:  LIBREDOC_TEST_IMAGE=libredoc:dev dev/backup-restore-test.py       (Image wird als ghcr.io/marcel8121/libredoc:brtest getaggt)
-Dauer etwa 3 Minuten. Benoetigt Docker, keine weiteren Pakete.
+Run:  LIBREDOC_TEST_IMAGE=libredoc:dev dev/backup-restore-test.py       (image is tagged as ghcr.io/marcel8121/libredoc:brtest)
+Takes about 3 minutes. Needs Docker, no other packages.
 """
 import hashlib, http.cookiejar, json, os, shutil, subprocess, sys, tempfile, time, urllib.error, urllib.request, uuid
 
@@ -22,8 +22,9 @@ def ok(name, cond, extra=''):
         cleanup(); sys.exit(1)
 
 work = tempfile.mkdtemp(prefix='lbbr.', dir='/tmp')
-dep = os.path.join(work, 'deploy')
-shutil.copytree(os.path.join(REPO, 'deploy'), dep, ignore=shutil.ignore_patterns('.env', 'backups'))
+dep = work
+shutil.copytree(os.path.join(REPO, 'scripts'), os.path.join(dep, 'scripts'), ignore=shutil.ignore_patterns('backups'))
+shutil.copy(os.path.join(REPO, 'docker-compose.example.yml'), os.path.join(dep, 'docker-compose.yml'))
 env = dict(os.environ, COMPOSE_PROJECT_NAME='lbbr' + uuid.uuid4().hex[:6])
 secret = uuid.uuid4().hex + uuid.uuid4().hex
 subprocess.run(['docker', 'tag', IMAGE, 'ghcr.io/marcel8121/libredoc:brtest'], check=True)
@@ -33,7 +34,7 @@ os.chmod(os.path.join(dep, '.env'), 0o600)
 def sh(cmd, check=True, **kw):
     r = subprocess.run(cmd, shell=True, cwd=dep, env=env, capture_output=True, text=True, **kw)
     if check and r.returncode != 0:
-        print(r.stdout[-1500:], r.stderr[-1500:]); ok(f'Befehl fehlgeschlagen: {cmd[:80]}', False)
+        print(r.stdout[-1500:], r.stderr[-1500:]); ok(f'command failed: {cmd[:80]}', False)
     return r
 def cleanup():
     subprocess.run('docker compose down -v --remove-orphans', shell=True, cwd=dep, env=env, capture_output=True)
@@ -71,77 +72,77 @@ def q(sql):
 
 import atexit
 atexit.register(lambda: os.path.isdir(work) and cleanup())
-print('== Stack starten und Inhalte anlegen ==')
+print('== Start stack and create content ==')
 sh('docker compose up -d')
-ok('Stack wird gesund', wait_health())
+ok('Stack becomes healthy', wait_health())
 o = S()
-st, d = o.post('auth/setup', {'workspaceName': 'Sicherungstest', 'name': 'Besitzer', 'email': 'owner@br.test', 'password': PW}); ok('Konto angelegt (Einrichtung)', st == 200, str(d)[:150])
-st, d = o.post('auth/login', {'email': 'owner@br.test', 'password': PW}); ok('Anmeldung', st == 200)
-st, d = o.post('spaces/create', {'name': 'Archiv', 'slug': 'archiv'}); ok('Bereich', st == 200, str(d)[:120]); sid = d['data']['id']
-st, d = o.post('pages/create', {'spaceId': sid, 'title': 'Wichtige Seite'}); ok('Seite', st == 200, str(d)[:120]); pid = d['data']['id']
+st, d = o.post('auth/setup', {'workspaceName': 'Sicherungstest', 'name': 'Besitzer', 'email': 'owner@br.test', 'password': PW}); ok('Account created (setup)', st == 200, str(d)[:150])
+st, d = o.post('auth/login', {'email': 'owner@br.test', 'password': PW}); ok('Sign-in', st == 200)
+st, d = o.post('spaces/create', {'name': 'Archiv', 'slug': 'archiv'}); ok('Space', st == 200, str(d)[:120]); sid = d['data']['id']
+st, d = o.post('pages/create', {'spaceId': sid, 'title': 'Wichtige Seite'}); ok('Page', st == 200, str(d)[:120]); pid = d['data']['id']
 text = 'Dieser Satz muss nach der Wiederherstellung noch da sein: ' + uuid.uuid4().hex
-st, d = o.post('pages/update', {'pageId': pid, 'content': text, 'format': 'markdown', 'operation': 'replace'}); ok('Seiteninhalt', st == 200, str(d)[:160])
+st, d = o.post('pages/update', {'pageId': pid, 'content': text, 'format': 'markdown', 'operation': 'replace'}); ok('Page content', st == 200, str(d)[:160])
 blob = os.urandom(300 * 1024); digest = hashlib.sha256(blob).hexdigest()
-st, d = o.upload({'pageId': pid}, 'beleg.bin', blob); ok('Anhang hochgeladen (300 KB)', st == 200, str(d)[:160]); att = d['data'] if 'data' in d else d
+st, d = o.upload({'pageId': pid}, 'beleg.bin', blob); ok('Attachment uploaded (300 KB)', st == 200, str(d)[:160]); att = d['data'] if 'data' in d else d
 att_id = att['id']; att_name = att.get('fileName', 'beleg.bin')
-st, raw = o.get(f'api/files/{att_id}/{att_name}'); ok('Anhang vor der Sicherung abrufbar', st == 200 and hashlib.sha256(raw).hexdigest() == digest, str(st))
+st, raw = o.get(f'api/files/{att_id}/{att_name}'); ok('Attachment retrievable before backup', st == 200 and hashlib.sha256(raw).hexdigest() == digest, str(st))
 st, d = o.post('bases/create', {'spaceId': sid, 'title': 'Daten', 'template': 'table'}); bid = d['data']['id']
 st, d = o.post('bases/info', {'pageId': bid}); name_id = next(p['id'] for p in d['data']['properties'] if p['isPrimary'])
 for i in range(5): o.post('bases/rows/create', {'pageId': bid, 'cells': {name_id: f'Zeile {i}'}})
 rows_before = len(o.post('bases/rows', {'pageId': bid})[1]['data']['items'])
 before = {'pages': q('select count(*) from pages where deleted_at is null'), 'users': q('select count(*) from users'), 'rows': q('select count(*) from base_rows')}
-print('   Stand:', before, '| Zeilen in der Base:', rows_before)
+print('   State:', before, '| rows in base:', rows_before)
 
-print('== Sicherung ==')
-r = sh('./backup.sh ./backups/plain'); print(r.stdout.strip().splitlines()[-4:])
+print('== Backup ==')
+r = sh('./scripts/backup.sh ./backups/plain'); print(r.stdout.strip().splitlines()[-4:])
 bk = os.path.join(dep, 'backups', 'plain')
-ok('Dateien vorhanden', all(os.path.getsize(os.path.join(bk, f)) > 0 for f in ('db.dump', 'storage.tar.gz', 'MANIFEST', 'SHA256SUMS')), os.listdir(bk))
-ok('Rechte 600', all(oct(os.stat(os.path.join(bk, f)).st_mode & 0o777) == '0o600' for f in os.listdir(bk)))
-ok('Sicherung enthaelt kein APP_SECRET', secret.encode() not in open(os.path.join(bk, 'db.dump'), 'rb').read() and b'APP_SECRET' not in open(os.path.join(bk, 'MANIFEST'), 'rb').read())
-ok('Manifest nennt Seiten und Konten', f"pages={before['pages']}" in open(os.path.join(bk, 'MANIFEST')).read() and f"users={before['users']}" in open(os.path.join(bk, 'MANIFEST')).read())
+ok('Files present', all(os.path.getsize(os.path.join(bk, f)) > 0 for f in ('db.dump', 'storage.tar.gz', 'MANIFEST', 'SHA256SUMS')), os.listdir(bk))
+ok('Mode 600', all(oct(os.stat(os.path.join(bk, f)).st_mode & 0o777) == '0o600' for f in os.listdir(bk)))
+ok('Backup contains no APP_SECRET', secret.encode() not in open(os.path.join(bk, 'db.dump'), 'rb').read() and b'APP_SECRET' not in open(os.path.join(bk, 'MANIFEST'), 'rb').read())
+ok('Manifest lists pages and users', f"pages={before['pages']}" in open(os.path.join(bk, 'MANIFEST')).read() and f"users={before['users']}" in open(os.path.join(bk, 'MANIFEST')).read())
 pf = os.path.join(work, 'pass'); open(pf, 'w').write(uuid.uuid4().hex); os.chmod(pf, 0o600)
-r = sh(f'BACKUP_PASSPHRASE_FILE={pf} ./backup.sh ./backups/enc')
+r = sh(f'BACKUP_PASSPHRASE_FILE={pf} ./scripts/backup.sh ./backups/enc')
 be = os.path.join(dep, 'backups', 'enc')
-ok('Verschluesselte Sicherung: nur .enc-Dateien, kein Klartext', sorted(os.listdir(be)) == ['MANIFEST', 'SHA256SUMS', 'db.dump.enc', 'storage.tar.gz.enc'], os.listdir(be))
-ok('Verschluesselt: Inhalt nicht lesbar', b'PGDMP' not in open(os.path.join(be, 'db.dump.enc'), 'rb').read(64))
+ok('Encrypted backup: only .enc files, no plaintext', sorted(os.listdir(be)) == ['MANIFEST', 'SHA256SUMS', 'db.dump.enc', 'storage.tar.gz.enc'], os.listdir(be))
+ok('Encrypted: content not readable', b'PGDMP' not in open(os.path.join(be, 'db.dump.enc'), 'rb').read(64))
 
-print('== Negativtests (nichts darf sich aendern) ==')
+print('== Negative tests (nothing may change) ==')
 bad = os.path.join(dep, 'backups', 'bad'); shutil.copytree(bk, bad)
 data = bytearray(open(os.path.join(bad, 'db.dump'), 'rb').read()); data[len(data) // 2] ^= 0xFF; open(os.path.join(bad, 'db.dump'), 'wb').write(data)
-r = sh('./restore.sh ./backups/bad --yes', check=False); ok('Veraenderte Sicherung wird abgelehnt', r.returncode != 0 and 'Pruefsummen' in (r.stdout + r.stderr), (r.stdout + r.stderr)[-300:])
-ok('... und die Datenbank blieb unveraendert', q('select count(*) from pages where deleted_at is null') == before['pages'])
+r = sh('./scripts/restore.sh ./backups/bad --yes', check=False); ok('Modified backup is rejected', r.returncode != 0 and 'checksums' in (r.stdout + r.stderr), (r.stdout + r.stderr)[-300:])
+ok('... and the database is unchanged', q('select count(*) from pages where deleted_at is null') == before['pages'])
 wp = os.path.join(work, 'wrong'); open(wp, 'w').write('falsch'); os.chmod(wp, 0o600)
-r = sh(f'BACKUP_PASSPHRASE_FILE={wp} ./restore.sh ./backups/enc --yes', check=False); ok('Falsche Passphrase wird abgelehnt', r.returncode != 0 and 'Entschluesselung' in (r.stdout + r.stderr), (r.stdout + r.stderr)[-300:])
-ok('... und die Datenbank blieb unveraendert (LibreDoc laeuft noch)', q('select count(*) from users') == before['users'] and wait_health(30))
-r = sh('./restore.sh ./backups/plain < /dev/null', check=False); ok('Ohne --yes und ohne Bestaetigung wird abgebrochen', r.returncode != 0 and 'Abgebrochen' in r.stdout, r.stdout[-200:])
-ok('... und es laeuft noch alles', q('select count(*) from users') == before['users'])
-r = sh('./restore.sh ./gibtesnicht --yes', check=False); ok('Fehlender Ordner: Fehlermeldung', r.returncode != 0)
+r = sh(f'BACKUP_PASSPHRASE_FILE={wp} ./scripts/restore.sh ./backups/enc --yes', check=False); ok('Wrong passphrase is rejected', r.returncode != 0 and 'decryption' in (r.stdout + r.stderr), (r.stdout + r.stderr)[-300:])
+ok('... and the database is unchanged (LibreDoc still running)', q('select count(*) from users') == before['users'] and wait_health(30))
+r = sh('./scripts/restore.sh ./backups/plain < /dev/null', check=False); ok('Without --yes and without confirmation it aborts', r.returncode != 0 and 'Aborted' in r.stdout, r.stdout[-200:])
+ok('... and everything still runs', q('select count(*) from users') == before['users'])
+r = sh('./scripts/restore.sh ./gibtesnicht --yes', check=False); ok('Missing folder: error message', r.returncode != 0)
 
-print('== Alles zerstoeren und aus der Sicherung wiederherstellen ==')
+print('== Destroy everything and restore from the backup ==')
 sh('docker compose down -v --remove-orphans')
 proj = env['COMPOSE_PROJECT_NAME']
-ok('Volumes sind weg (Datenbank, Anhaenge, Redis)', not [v for v in sh('docker volume ls --format "{{.Name}}"').stdout.split() if v.startswith(proj)])
+ok('Volumes are gone (database, attachments, Redis)', not [v for v in sh('docker volume ls --format "{{.Name}}"').stdout.split() if v.startswith(proj)])
 sh('docker compose up -d db redis')
 t = time.time()
-r = sh('./restore.sh ./backups/plain --yes', check=False); print('   ', r.stdout.strip().splitlines()[-2:])
-ok('Wiederherstellung erfolgreich', r.returncode == 0, (r.stdout + r.stderr)[-600:])
-print(f'   Dauer: {time.time() - t:.0f} s')
-ok('Anwendung gesund', wait_health(120))
+r = sh('./scripts/restore.sh ./backups/plain --yes', check=False); print('   ', r.stdout.strip().splitlines()[-2:])
+ok('Restore succeeded', r.returncode == 0, (r.stdout + r.stderr)[-600:])
+print(f'   Duration: {time.time() - t:.0f} s')
+ok('Application healthy', wait_health(120))
 after = {'pages': q('select count(*) from pages where deleted_at is null'), 'users': q('select count(*) from users'), 'rows': q('select count(*) from base_rows')}
-ok('Zahlen identisch (Seiten, Konten, Base-Zeilen)', after == before, f'{before} != {after}')
-st, d = o.post('users/me'); ok('Bestehende Sitzung ist weiter gueltig (gleiches APP_SECRET)', st == 200 and d['data']['user']['email'] == 'owner@br.test', str((st, d))[:150])
-n = S(); st, d = n.post('auth/login', {'email': 'owner@br.test', 'password': PW}); ok('Neue Anmeldung mit dem alten Passwort', st == 200)
-st, d = n.post('pages/info', {'pageId': pid}); ok('Seite vorhanden', st == 200 and d['data']['title'] == 'Wichtige Seite', str(d)[:120])
-ok('Seiteninhalt unveraendert', text in json.dumps(d['data'].get('content', '')), json.dumps(d['data'].get('content', ''))[:200])
-st, raw = n.get(f'api/files/{att_id}/{att_name}'); ok('Anhang bitgleich zurueck', st == 200 and hashlib.sha256(raw).hexdigest() == digest, f'{st} {len(raw)}')
-ok('Base-Zeilen zurueck', len(n.post('bases/rows', {'pageId': bid})[1]['data']['items']) == rows_before)
-st, d = n.post('pages/create', {'spaceId': sid, 'title': 'Nach der Wiederherstellung'}); ok('Es laesst sich weiterarbeiten (Schreiben)', st == 200)
+ok('Counts identical (pages, users, base rows)', after == before, f'{before} != {after}')
+st, d = o.post('users/me'); ok('Existing session is still valid (same APP_SECRET)', st == 200 and d['data']['user']['email'] == 'owner@br.test', str((st, d))[:150])
+n = S(); st, d = n.post('auth/login', {'email': 'owner@br.test', 'password': PW}); ok('New sign-in with the old password', st == 200)
+st, d = n.post('pages/info', {'pageId': pid}); ok('Page present', st == 200 and d['data']['title'] == 'Wichtige Seite', str(d)[:120])
+ok('Page content unchanged', text in json.dumps(d['data'].get('content', '')), json.dumps(d['data'].get('content', ''))[:200])
+st, raw = n.get(f'api/files/{att_id}/{att_name}'); ok('Attachment bit-identical after restore', st == 200 and hashlib.sha256(raw).hexdigest() == digest, f'{st} {len(raw)}')
+ok('Base rows restored', len(n.post('bases/rows', {'pageId': bid})[1]['data']['items']) == rows_before)
+st, d = n.post('pages/create', {'spaceId': sid, 'title': 'Nach der Wiederherstellung'}); ok('Writing works again', st == 200)
 
-print('== Verschluesselte Sicherung wiederherstellen ==')
-r = sh(f'BACKUP_PASSPHRASE_FILE={pf} ./restore.sh ./backups/enc --yes', check=False); ok('Wiederherstellung aus verschluesselter Sicherung', r.returncode == 0, (r.stdout + r.stderr)[-500:])
-ok('Stand wie bei der Sicherung (die Seite "Nach der Wiederherstellung" ist wieder weg)', q('select count(*) from pages where deleted_at is null') == before['pages'] and wait_health(120))
-n = S(); st, d = n.post('auth/login', {'email': 'owner@br.test', 'password': PW}); ok('Anmeldung funktioniert', st == 200)
-st, raw = n.get(f'api/files/{att_id}/{att_name}'); ok('Anhang bitgleich', st == 200 and hashlib.sha256(raw).hexdigest() == digest)
+print('== Restore from encrypted backup ==')
+r = sh(f'BACKUP_PASSPHRASE_FILE={pf} ./scripts/restore.sh ./backups/enc --yes', check=False); ok('Restore from encrypted backup', r.returncode == 0, (r.stdout + r.stderr)[-500:])
+ok('State as at backup time (the page "Nach der Wiederherstellung" is gone again)', q('select count(*) from pages where deleted_at is null') == before['pages'] and wait_health(120))
+n = S(); st, d = n.post('auth/login', {'email': 'owner@br.test', 'password': PW}); ok('Sign-in works', st == 200)
+st, raw = n.get(f'api/files/{att_id}/{att_name}'); ok('Attachment bit-identical', st == 200 and hashlib.sha256(raw).hexdigest() == digest)
 
 cleanup()
-print('ALLES OK')
+print('ALL OK')

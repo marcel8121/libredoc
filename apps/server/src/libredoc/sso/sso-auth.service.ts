@@ -11,6 +11,8 @@ import { randomBytes } from 'node:crypto';
 import * as oidc from 'openid-client';
 import { KyselyDB } from '@docmost/db/types/kysely.types';
 import { executeTx } from '@docmost/db/utils';
+import { UserSessionRepo } from '@docmost/db/repos/session/user-session.repo';
+import { isIdleExpired } from '../session/session-policy';
 import { UserRepo } from '@docmost/db/repos/user/user.repo';
 import { User, Workspace } from '@docmost/db/types/entity.types';
 import { SignupService } from '../../core/auth/services/signup.service';
@@ -26,6 +28,7 @@ import { AuditEvent, AuditResource } from '../../common/events/audit-events';
 import { isUserDisabled } from '../../common/helpers';
 import { MfaService } from '../mfa/mfa.service';
 import { GroupSyncService } from '../directory/group-sync.service';
+import { hasUnprovenEmail, providerMayLink } from '../directory/provider-trust';
 import { passesRequiredGroup } from '../ldap/ldap.util';
 import { SsoProviderConfig, SsoProviderService } from './sso-provider.service';
 import {
@@ -73,6 +76,7 @@ export class SsoAuthService {
     private readonly mfaService: MfaService,
     private readonly groupSync: GroupSyncService,
     @Inject(AUDIT_SERVICE) private readonly auditService: IAuditService,
+    private readonly userSessionRepo: UserSessionRepo,
   ) {}
 
   private get appSecret() {
@@ -276,10 +280,14 @@ export class SsoAuthService {
     const full = await this.userRepo.findById(user.id, workspace.id);
     const all = await this.db
       .selectFrom('authAccounts')
-      .select('id')
-      .where('userId', '=', user.id)
-      .where('workspaceId', '=', workspace.id)
+      .innerJoin('authProviders', 'authProviders.id', 'authAccounts.authProviderId')
+      .select(['authAccounts.authProviderId', 'authProviders.type'])
+      .where('authAccounts.userId', '=', user.id)
+      .where('authAccounts.workspaceId', '=', workspace.id)
       .execute();
+    if (!all.some((a) => a.authProviderId === providerId && a.type === 'oidc')) {
+      throw new BadRequestException('Sign-in provider not found');
+    }
     if (full?.hasGeneratedPassword && all.length <= 1) {
       throw new BadRequestException(
         'Set a password first, otherwise you can no longer sign in.',
@@ -365,7 +373,8 @@ export class SsoAuthService {
         if (claims.email_verified === undefined) {
           claims.email_verified = info.email_verified;
         }
-      } catch {
+      } catch (err: any) {
+        this.logger.warn(`Profile could not be fetched, using the ID token only: ${err?.message ?? err}`);
       }
     }
     return {
@@ -420,6 +429,15 @@ export class SsoAuthService {
           'sso_account_disabled',
         );
       }
+      if (
+        hasUnprovenEmail(existing) ||
+        !(await providerMayLink(this.db, workspace.id, provider.id, existing))
+      ) {
+        throw new SsoUserError(
+          'An account with this email already exists. Sign in with your password and connect the provider in your profile.',
+          'sso_link_not_allowed',
+        );
+      }
       await this.insertLink(existing.id, workspace.id, provider.id, profile.subject);
       return existing;
     }
@@ -431,12 +449,19 @@ export class SsoAuthService {
       );
     }
 
+    if (!profile.emailVerified && workspace.emailDomains?.length) {
+      throw new SsoUserError(
+        'The provider did not confirm your email address, which this workspace requires. Ask an admin.',
+        'sso_email_unverified',
+      );
+    }
+
     return executeTx(this.db, async (trx) => {
       const user = await this.signupService.signup(
         {
           name: (profile.name || profile.email.split('@')[0]).slice(0, 50),
           email: profile.email,
-          password: randomBytes(32).toString('base64url') + 'Aa1!',
+          password: randomBytes(48).toString('base64url') + 'Aa1!',
         },
         workspace.id,
         trx,
@@ -472,13 +497,13 @@ export class SsoAuthService {
     profile: SsoProfile,
   ) {
     const token = req.cookies?.authToken;
-    let payload: { sub: string; workspaceId: string };
+    let payload: { sub: string; workspaceId: string; sessionId?: string };
     try {
       payload = await this.tokenService.verifyJwt(token, JwtType.ACCESS);
     } catch {
       throw new SsoUserError('Please sign in again and retry.');
     }
-    if (payload.workspaceId !== workspace.id) {
+    if (payload.workspaceId !== workspace.id || !(await this.isSignedIn(payload))) {
       throw new SsoUserError('Please sign in again and retry.');
     }
 
@@ -510,6 +535,15 @@ export class SsoAuthService {
       },
       { workspaceId: workspace.id, actorId: payload.sub },
     );
+  }
+
+  private async isSignedIn(payload: { sub: string; workspaceId: string; sessionId?: string }) {
+    const session = payload.sessionId
+      ? await this.userSessionRepo.findActiveById(payload.sessionId)
+      : undefined;
+    if (!session || session.userId !== payload.sub || isIdleExpired(session)) return false;
+    const user = await this.userRepo.findById(payload.sub, payload.workspaceId);
+    return !!user && !isUserDisabled(user);
   }
 
   private insertLink(

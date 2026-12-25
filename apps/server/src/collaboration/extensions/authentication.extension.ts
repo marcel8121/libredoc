@@ -19,10 +19,12 @@ import { UserRepo } from '@docmost/db/repos/user/user.repo';
 import { PageRepo } from '@docmost/db/repos/page/page.repo';
 import { SpaceMemberRepo } from '@docmost/db/repos/space/space-member.repo';
 import { PagePermissionRepo } from '@docmost/db/repos/page/page-permission.repo';
+import { UserSessionRepo } from '@docmost/db/repos/session/user-session.repo';
 import { findHighestUserSpaceRole } from '@docmost/db/repos/space/utils';
 import { Page, User } from '@docmost/db/types/entity.types';
 import { SpaceRole } from '../../common/helpers/types/permission';
 import { isUserDisabled } from '../../common/helpers';
+import { isIdleExpired } from '../../libredoc/session/session-policy';
 import { getPageId } from '../collaboration.util';
 import { COLLAB_ACCESS_RECHECK_CHANNEL } from '../constants';
 import { CollabAccessRecheck } from '../services/collab-access.service';
@@ -43,6 +45,7 @@ export class AuthenticationExtension implements Extension {
     private readonly spaceMemberRepo: SpaceMemberRepo,
     private readonly pagePermissionRepo: PagePermissionRepo,
     private readonly redisService: RedisService,
+    private readonly userSessionRepo: UserSessionRepo,
   ) {}
 
   async onConfigure({ instance }: onConfigurePayload) {
@@ -83,14 +86,19 @@ export class AuthenticationExtension implements Extension {
     }
 
     const userId = jwtPayload.sub;
-    const workspaceId = jwtPayload.workspaceId;
+    const { workspaceId, sessionId } = jwtPayload;
 
-    const [user, page] = await Promise.all([
+    const [user, page, session] = await Promise.all([
       this.userRepo.findById(userId, workspaceId),
       this.pageRepo.findById(pageId),
+      this.findSession(sessionId, userId, workspaceId),
     ]);
 
     if (!user || isUserDisabled(user)) {
+      throw new UnauthorizedException();
+    }
+
+    if (sessionId && (!session || isIdleExpired(session))) {
       throw new UnauthorizedException();
     }
 
@@ -119,6 +127,7 @@ export class AuthenticationExtension implements Extension {
 
     return {
       user,
+      sessionId,
     };
   }
 
@@ -126,10 +135,12 @@ export class AuthenticationExtension implements Extension {
     userIds = [],
     pageIds = [],
     spaceIds = [],
+    sessionIds = [],
   }: CollabAccessRecheck): Promise<void> {
     if (!this.instance?.documents.size) return;
 
     const recheckUserIds = new Set(userIds);
+    const recheckSessionIds = new Set(sessionIds);
     const recheckPageIds = new Set<string>();
     for (const pageId of pageIds) {
       const pages = await this.pageRepo.getPageAndDescendants(pageId, {
@@ -153,7 +164,10 @@ export class AuthenticationExtension implements Extension {
       const connections = document.getConnections().filter((connection) => {
         const userId = connection.context?.user?.id;
         return (
-          userId && (recheckPageIds.has(pageId) || recheckUserIds.has(userId))
+          userId &&
+          (recheckPageIds.has(pageId) ||
+            recheckUserIds.has(userId) ||
+            recheckSessionIds.has(connection.context.sessionId))
         );
       });
       if (connections.length === 0) continue;
@@ -175,11 +189,23 @@ export class AuthenticationExtension implements Extension {
     connection: Connection,
     pageId: string,
   ): Promise<void> {
-    const { id, workspaceId } = connection.context.user;
-    const [user, page] = await Promise.all([
+    const { user: connected, sessionId } = connection.context;
+    const { id, workspaceId } = connected;
+    const [user, page, session] = await Promise.all([
       this.userRepo.findById(id, workspaceId),
       this.pageRepo.findById(pageId),
+      this.findSession(sessionId, id, workspaceId),
     ]);
+
+    if (sessionId && !session) {
+      // 'none' would make the browser discard text that is not saved yet
+      connection.sendStateless(
+        JSON.stringify({ type: 'page.permissions', access: 'read' }),
+      );
+      connection.readOnly = true;
+      connection.close(Forbidden);
+      return;
+    }
 
     let access: CollabAccess = 'none';
     if (user && !isUserDisabled(user) && page) {
@@ -197,6 +223,18 @@ export class AuthenticationExtension implements Extension {
     if (access === 'none') {
       connection.close(Forbidden);
     }
+  }
+
+  private async findSession(
+    sessionId: string | undefined,
+    userId: string,
+    workspaceId: string,
+  ) {
+    if (!sessionId) return undefined;
+    const session = await this.userSessionRepo.findActiveById(sessionId);
+    return session?.userId === userId && session.workspaceId === workspaceId
+      ? session
+      : undefined;
   }
 
   // a connection outlives this check, so it must not see a stale cached allow

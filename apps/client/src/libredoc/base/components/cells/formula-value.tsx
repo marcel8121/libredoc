@@ -1,4 +1,3 @@
-// LibreDoc (AGPL-3.0).
 import { Checkbox, Text } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 import { CellValue, IBaseProperty } from "../../types/base.types";

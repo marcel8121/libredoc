@@ -251,7 +251,11 @@ function preserveDetail(turndownService: _TurndownService) {
       let detailSummary = '';
 
       if (summary) {
-        detailSummary = `<summary>${convertAgain(turndownService, summary, summary.innerHTML)}</summary>`;
+        const level = Number(summary.getAttribute('data-level'));
+        // Markdown is not parsed inside <summary>, so a heading title stays HTML
+        detailSummary = [1, 2, 3, 4, 5, 6].includes(level)
+          ? `<summary><h${level}>${summary.innerHTML}</h${level}></summary>`
+          : `<summary>${convertAgain(turndownService, summary, summary.innerHTML)}</summary>`;
       }
 
       const detailsContent = Array.from(node.childNodes)

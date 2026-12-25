@@ -25,6 +25,7 @@ import {
 } from "@tabler/icons-react";
 import IconExcalidraw from "@/components/icons/icon-excalidraw";
 import IconMermaid from "@/components/icons/icon-mermaid";
+import { getDrawioUrl } from "@/lib/config";
 import IconDrawio from "@/components/icons/icon-drawio";
 import { IconChartGantt } from "@/components/icons/icon-chart-gantt";
 import {
@@ -285,7 +286,7 @@ function MoreInsertsMenuItems({
       </Menu.Item>
       <Menu.Item
         leftSection={<IconDrawio size={16} />}
-        disabled={!canInsert("drawio")}
+        disabled={!getDrawioUrl() || !canInsert("drawio")}
         onClick={() => editor.chain().focus().setDrawio().run()}
       >
         Draw.io

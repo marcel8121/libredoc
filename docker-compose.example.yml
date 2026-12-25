@@ -10,12 +10,19 @@ services:
     env_file:
       - .env
     environment:
+      APP_URL: ${APP_URL:?Please set APP_URL in .env}
       DATABASE_URL: postgresql://libredoc:${DB_PASSWORD}@db:5432/libredoc
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+    # Only reachable from this machine. Put a reverse proxy with HTTPS in front of it.
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     volumes:
       - ./data/storage:/app/data/storage
+    networks:
+      - default
+      - internal
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
 
   db:
     image: postgres:18
@@ -26,6 +33,11 @@ services:
       POSTGRES_PASSWORD: ${DB_PASSWORD}
     volumes:
       - ./data/postgres:/var/lib/postgresql
+    networks:
+      - internal
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    security_opt: ["no-new-privileges:true"]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U libredoc -d libredoc"]
       interval: 5s
@@ -41,8 +53,17 @@ services:
       REDISCLI_AUTH: ${REDIS_PASSWORD}
     volumes:
       - ./data/redis:/data
+    networks:
+      - internal
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    security_opt: ["no-new-privileges:true"]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 3s
       retries: 20
+
+networks:
+  internal:
+    internal: true

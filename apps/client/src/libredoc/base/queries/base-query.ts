@@ -1,4 +1,3 @@
-// LibreDoc (AGPL-3.0). Derived from LT4-Docs (https://github.com/Lolotron4/LT4-Docs_a_Docmost-Fork, AGPL-3.0).
 import { useCallback, useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { notifications } from "@mantine/notifications";
@@ -206,7 +205,12 @@ export function useBaseActions(pageId: string) {
 
       async updateProperty(
         propertyId: string,
-        data: { name?: string; type?: PropertyType; typeOptions?: IBaseProperty["typeOptions"] },
+        { knownOptionIds, ...data }: {
+          name?: string;
+          type?: PropertyType;
+          typeOptions?: IBaseProperty["typeOptions"];
+          knownOptionIds?: string[];
+        },
       ) {
         setBase((b) => ({
           ...b,
@@ -215,7 +219,7 @@ export function useBaseActions(pageId: string) {
           ),
         }));
         try {
-          const prop = await svc.updateProperty({ pageId, propertyId, ...data });
+          const prop = await svc.updateProperty({ pageId, propertyId, ...data, knownOptionIds });
           setBase((b) => ({
             ...b,
             properties: b.properties.map((p) => (p.id === propertyId ? prop : p)),
@@ -230,9 +234,11 @@ export function useBaseActions(pageId: string) {
         try {
           const prop = await svc.changeOptions(pageId, propertyId, change);
           setBase((b) => ({ ...b, properties: b.properties.map((p) => (p.id === propertyId ? prop : p)) }));
-          if (change.op === "remove") refreshRows();
+          if (change.op === "remove" || change.op === "rename") refreshRows();
+          return prop;
         } catch (err) {
           fail(err);
+          return null;
         }
       },
 
@@ -267,6 +273,7 @@ export function useBaseActions(pageId: string) {
       },
 
       async updateView(viewId: string, data: { name?: string; config?: IViewConfig }) {
+        await queryClient.cancelQueries({ queryKey: baseKey(pageId) });
         setBase((b) => ({
           ...b,
           views: b.views.map((v) => (v.id === viewId ? { ...v, ...data } : v)),

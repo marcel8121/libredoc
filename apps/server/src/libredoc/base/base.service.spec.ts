@@ -12,7 +12,6 @@ function build(page: any, opts: { canView?: boolean; canEdit?: boolean } = {}) {
     validateCanEdit: jest.fn(async () => { if (opts.canEdit === false) throw new ForbiddenException(); }),
     validateCanViewWithPermissions: jest.fn(async () => { if (opts.canView === false) throw new ForbiddenException(); return { canEdit: opts.canEdit !== false }; }),
   };
-  // sehr kleine Kysely-Attrappe: jede Abfrage liefert leere Ergebnisse
   const chain: any = new Proxy(function () {}, {
     get: (_t, prop) => {
       if (prop === 'execute') return async () => [];
@@ -27,26 +26,26 @@ function build(page: any, opts: { canView?: boolean; canEdit?: boolean } = {}) {
   return { svc, pageAccess, audit, cardFiles };
 }
 
-describe('BaseService: Seitenrechte und Zugriff', () => {
-  it('Seite, die keine Base ist, gilt als nicht gefunden', async () => {
+describe('BaseService: page rights and access', () => {
+  it('a page that is not a base counts as not found', async () => {
     const { svc } = build({ ...basePage, isBase: false });
     await expect(svc.info(user, WS, 'p1')).rejects.toThrow(NotFoundException);
     await expect(svc.rows(user, WS, 'p1')).rejects.toThrow(NotFoundException);
   });
 
-  it('Seiten im Papierkorb, unbekannte und fremde Seiten: nicht gefunden', async () => {
+  it('pages in the trash, unknown and foreign pages: not found', async () => {
     await expect(build({ ...basePage, deletedAt: new Date() }).svc.rows(user, WS, 'p1')).rejects.toThrow(NotFoundException);
     await expect(build(undefined).svc.rows(user, WS, 'p1')).rejects.toThrow(NotFoundException);
     await expect(build({ ...basePage, workspaceId: 'anderer' }).svc.rows(user, WS, 'p1')).rejects.toThrow(NotFoundException);
   });
 
-  it('ohne Leserecht auf der Seite gibt es weder Info noch Zeilen', async () => {
+  it('without read rights on the page there is neither info nor rows', async () => {
     const { svc } = build(basePage, { canView: false });
     await expect(svc.info(user, WS, 'p1')).rejects.toThrow(ForbiddenException);
     await expect(svc.rows(user, WS, 'p1')).rejects.toThrow(ForbiddenException);
   });
 
-  it('ohne Bearbeitungsrecht kann nichts geaendert werden', async () => {
+  it('without edit rights nothing can be changed', async () => {
     const { svc, audit } = build(basePage, { canEdit: false });
     await expect(svc.createRow(user, WS, { pageId: 'p1' } as any)).rejects.toThrow(ForbiddenException);
     await expect(svc.updateRow(user, WS, { pageId: 'p1', rowId: 'r', cells: {} } as any)).rejects.toThrow(ForbiddenException);
@@ -61,15 +60,15 @@ describe('BaseService: Seitenrechte und Zugriff', () => {
     expect(audit.log).not.toHaveBeenCalled();
   });
 
-  it('Umwandeln: nur leere Seiten, nur mit Bearbeitungsrecht', async () => {
+  it('convert: only empty pages, only with edit rights', async () => {
     const page = { ...basePage, isBase: false, content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Inhalt' }] }] }, textContent: 'Inhalt' };
     await expect(build(page).svc.convert(user, WS, { pageId: 'p1' } as any)).rejects.toThrow(BadRequestException);
     await expect(build(page, { canEdit: false }).svc.convert(user, WS, { pageId: 'p1' } as any)).rejects.toThrow(ForbiddenException);
   });
 });
 
-describe('BaseService: Zeilen löschen mit Dateien an den Karten', () => {
-  it('löscht über den Dateidienst, protokolliert und räumt danach den Speicher auf', async () => {
+describe('BaseService: delete rows with files on the cards', () => {
+  it('deletes via the file service, logs and then clears the storage', async () => {
     const { svc, audit, cardFiles } = build(basePage);
     cardFiles.deleteRows.mockResolvedValueOnce({ deleted: 2, filePaths: ['x/1', 'x/2'] });
     await expect(svc.deleteRows(user, WS, 'p1', ['r1', 'r2'])).resolves.toEqual({ deleted: 2 });
@@ -78,7 +77,7 @@ describe('BaseService: Zeilen löschen mit Dateien an den Karten', () => {
     expect(audit.log).toHaveBeenCalledTimes(1);
   });
 
-  it('nichts gelöscht: kein Audit, kein Speicherzugriff; ohne Zeilen-IDs gar kein Aufruf', async () => {
+  it('nothing deleted: no audit, no storage access; without row IDs no call at all', async () => {
     const { svc, audit, cardFiles } = build(basePage);
     await expect(svc.deleteRows(user, WS, 'p1', ['r1'])).resolves.toEqual({ deleted: 0 });
     expect(audit.log).not.toHaveBeenCalled();

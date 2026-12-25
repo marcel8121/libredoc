@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { LoadingOverlay, Modal, useComputedColorScheme } from "@mantine/core";
+import { LoadingOverlay, Modal, Text, useComputedColorScheme } from "@mantine/core";
 import { DrawIoEmbed, type DrawIoEmbedRef } from "react-drawio";
 import { useTranslation } from "react-i18next";
 import { getDrawioUrl } from "@/lib/config";
@@ -20,6 +20,18 @@ function drawingModel(xml?: string) {
 }
 
 export function DrawioEditor(props: DiagramEditorProps) {
+  const { t } = useTranslation();
+  if (getDrawioUrl()) return <DrawioFrame {...props} />;
+  return (
+    <Modal opened onClose={props.onClose} title="Draw.io" centered>
+      <Text size="sm">
+        {t("Draw.io is not set up on this server. The drawing stays visible, but it cannot be edited.")}
+      </Text>
+    </Modal>
+  );
+}
+
+function DrawioFrame(props: DiagramEditorProps) {
   const { session } = props;
   const { t } = useTranslation();
   const color = useComputedColorScheme();

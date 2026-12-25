@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rauchtest fuer den Word-Export (B13): Inhalt, Bilder, Rechte, Export-Sperre (A8), Audit."""
+"""Smoke test for the Word export (B13): content, images, rights, export lock (A8), audit."""
 import io, json, urllib.parse, subprocess, sys, time, urllib.request, urllib.error, http.cookiejar, uuid, zipfile
 
 B = 'http://localhost:3000/api/'
@@ -39,14 +39,14 @@ def ok(n, c, x=''):
 sh = lambda c: subprocess.run(c, shell=True, capture_output=True, text=True).stdout.strip()
 q = lambda s: sh(DC + 'db psql -U libredoc -d libredoc -Atc "' + s + '"')
 sh(DC + 'redis redis-cli flushall'); time.sleep(1)
-o = S(); st, d = o.post('auth/login', {'email': 'admin@example.org', 'password': 'Testpasswort-123!'}); ok('Anmeldung', st == 200)
+o = S(); st, d = o.post('auth/login', {'email': 'admin@example.org', 'password': 'Testpasswort-123!'}); ok('sign-in', st == 200)
 
 def cleanup():
     q("delete from spaces where slug in ('extest','exgeheim')"); q("delete from users where email='reader@ex.test'")
     o.post('workspace/update', {'disableExport': False})
 cleanup()
 
-st, d = o.post('workspace/entitlements'); ok('Feature export:docx gemeldet', 'export:docx' in d['data']['features'], str(d)[:200])
+st, d = o.post('workspace/entitlements'); ok('feature export:docx reported', 'export:docx' in d['data']['features'], str(d)[:200])
 st, d = o.post('spaces/create', {'name': 'Ex Test', 'slug': 'extest'}); sid = d['data']['id']
 st, d = o.post('spaces/create', {'name': 'Ex Geheim', 'slug': 'exgeheim'}); sid2 = d['data']['id']
 st, d = o.post('pages/create', {'spaceId': sid, 'title': 'Bericht Ä'}); pid = d['data']['id']
@@ -60,50 +60,50 @@ content = {'type': 'doc', 'content': [
     {'type': 'bulletList', 'content': [{'type': 'listItem', 'content': [{'type': 'paragraph', 'content': [{'type': 'text', 'text': 'Punkt eins'}]}]}]},
     {'type': 'table', 'content': [{'type': 'tableRow', 'content': [{'type': 'tableCell', 'content': [{'type': 'paragraph', 'content': [{'type': 'text', 'text': 'Zelle'}]}]}]}]},
     img(own, 'eigen.png'), img(foreign, 'fremd.png')]}
-st, d = o.post('pages/update', {'pageId': pid, 'content': content, 'operation': 'replace', 'format': 'json'}); ok('Inhalt gesetzt', st == 200, str((st, d))[:200])
+st, d = o.post('pages/update', {'pageId': pid, 'content': content, 'operation': 'replace', 'format': 'json'}); ok('content set', st == 200, str((st, d))[:200])
 time.sleep(1.5)
 
-st, raw, h = o.postraw('docx-export', {'pageId': pid}); ok('DOCX-Export 200', st == 200, str((st, raw))[:200])
-ok('Dateiname und Typ', 'wordprocessingml' in h.get('Content-Type', h.get('content-type', '')) and 'Bericht' in urllib.parse.unquote(h.get('Content-Disposition', h.get('content-disposition', ''))), str(h))
+st, raw, h = o.postraw('docx-export', {'pageId': pid}); ok('DOCX export 200', st == 200, str((st, raw))[:200])
+ok('file name and type', 'wordprocessingml' in h.get('Content-Type', h.get('content-type', '')) and 'Bericht' in urllib.parse.unquote(h.get('Content-Disposition', h.get('content-disposition', ''))), str(h))
 z = zipfile.ZipFile(io.BytesIO(raw)); xml = z.read('word/document.xml').decode()
 for t in ['Bericht Ä', 'Abschnitt', 'Absatztext', 'fett', 'Punkt eins', 'Zelle']:
-    ok(f'Text im Dokument: {t}', t in xml)
+    ok(f'text in document: {t}', t in xml)
 media = [n for n in z.namelist() if n.startswith('word/media/') and not n.endswith('/')]
-ok('Eigenes Bild eingebettet', len(media) >= 1, str(media))
-# Fremdes Bild: Admin darf die fremde Seite sehen -> eingebettet (2). Leser des Bereichs extest nicht.
-ok('Bild einer anderen sichtbaren Seite eingebettet (Admin)', len(media) == 2, str(media))
+ok('own image embedded', len(media) >= 1, str(media))
+# foreign image: admin may see the other page -> embedded (2). Reader of space extest may not.
+ok('image of another visible page embedded (admin)', len(media) == 2, str(media))
 
-# Leser ohne Zugriff auf "Ex Geheim"
+# reader without access to "Ex Geheim"
 o.post('workspace/invites/create', {'emails': ['reader@ex.test'], 'role': 'member', 'groupIds': []})
 iid = q("select id from workspace_invitations where email='reader@ex.test'"); tok = q("select token from workspace_invitations where email='reader@ex.test'")
 r = S(); r.post('workspace/invites/accept', {'invitationId': iid, 'name': 'reader', 'password': 'passwort-zwoelf-12', 'token': tok}); r.post('auth/login', {'email': 'reader@ex.test', 'password': 'passwort-zwoelf-12'})
 uid = q("select id from users where email='reader@ex.test'")
-st, d = o.post('spaces/members/add', {'spaceId': sid, 'role': 'reader', 'userIds': [uid], 'groupIds': []}); ok('Leser im Bereich', st == 200)
-st, raw, _ = r.postraw('docx-export', {'pageId': pid}); ok('Leser darf exportieren', st == 200, str((st, raw))[:150])
+st, d = o.post('spaces/members/add', {'spaceId': sid, 'role': 'reader', 'userIds': [uid], 'groupIds': []}); ok('reader in space', st == 200)
+st, raw, _ = r.postraw('docx-export', {'pageId': pid}); ok('reader may export', st == 200, str((st, raw))[:150])
 m = [n for n in zipfile.ZipFile(io.BytesIO(raw)).namelist() if n.startswith('word/media/') and not n.endswith('/')]
-ok('Bild aus nicht sichtbarem Bereich wird NICHT eingebettet (Haertung gegenueber LT4)', len(m) == 1, str(m))
-st, raw, _ = r.postraw('docx-export', {'pageId': fid}); ok('Seite ohne Leserecht: 403/404', st in (403, 404), str(st))
-st, raw, _ = S().postraw('docx-export', {'pageId': pid}); ok('Ohne Anmeldung 401', st == 401, str(st))
-st, raw, _ = o.postraw('docx-export', {'pageId': '00000000-0000-4000-8000-000000000000'}); ok('Unbekannte Seite 404', st == 404, str(st))
+ok('image from a not visible space is NOT embedded (hardening against LT4)', len(m) == 1, str(m))
+st, raw, _ = r.postraw('docx-export', {'pageId': fid}); ok('page without read right: 403/404', st in (403, 404), str(st))
+st, raw, _ = S().postraw('docx-export', {'pageId': pid}); ok('without sign-in 401', st == 401, str(st))
+st, raw, _ = o.postraw('docx-export', {'pageId': '00000000-0000-4000-8000-000000000000'}); ok('unknown page 404', st == 404, str(st))
 
-# Export-Sperre (A8)
-st, d = o.post('spaces/update', {'spaceId': sid, 'disableExport': True}); ok('Export im Bereich gesperrt', st == 200)
-st, raw, _ = o.postraw('docx-export', {'pageId': pid}); ok('DOCX bei Bereichs-Sperre 403', st == 403, str(st))
+# export lock (A8)
+st, d = o.post('spaces/update', {'spaceId': sid, 'disableExport': True}); ok('export locked in space', st == 200)
+st, raw, _ = o.postraw('docx-export', {'pageId': pid}); ok('DOCX with space lock 403', st == 403, str(st))
 st, d = o.post('spaces/update', {'spaceId': sid, 'disableExport': False})
 st, d = o.post('workspace/update', {'disableExport': True})
-st, raw, _ = o.postraw('docx-export', {'pageId': pid}); ok('DOCX bei globaler Sperre 403', st == 403, str(st))
+st, raw, _ = o.postraw('docx-export', {'pageId': pid}); ok('DOCX with global lock 403', st == 403, str(st))
 o.post('workspace/update', {'disableExport': False})
 st, d = o.post('spaces/update', {'spaceId': sid2, 'disableExport': True})
-st, raw, _ = o.postraw('docx-export', {'pageId': pid}); ok('Export erlaubt, Bild aus gesperrtem Bereich nicht eingebettet', st == 200 and len([n for n in zipfile.ZipFile(io.BytesIO(raw)).namelist() if n.startswith('word/media/') and not n.endswith('/')]) == 1, str(st))
+st, raw, _ = o.postraw('docx-export', {'pageId': pid}); ok('export allowed, image from locked space not embedded', st == 200 and len([n for n in zipfile.ZipFile(io.BytesIO(raw)).namelist() if n.startswith('word/media/') and not n.endswith('/')]) == 1, str(st))
 
-# API-Schluessel nur lesen: erlaubt (wie Kern-Export)
+# read-only API key: allowed (like the core export)
 exp = time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime(time.time() + 3600))
 st, d = o.post('api-keys/create', {'name': 'export-test', 'access': 'read', 'expiresAt': exp}); key = d['data']['token']; kid = d['data']['apiKey']['id']
-st, raw, _ = S(key).postraw('docx-export', {'pageId': pid}); ok('API-Schluessel (nur lesen) darf exportieren', st == 200, str(st))
+st, raw, _ = S(key).postraw('docx-export', {'pageId': pid}); ok('API key (read only) may export', st == 200, str(st))
 o.post('api-keys/revoke', {'apiKeyId': kid})
 
 ev = q(f"select metadata->>'format' from audit where event='page.exported' and resource_id='{pid}'").split('\n')
-ok('Audit: page.exported mit Format docx', 'docx' in ev, str(ev))
+ok('audit: page.exported with format docx', 'docx' in ev, str(ev))
 
 cleanup()
-print('ALLES OK')
+print('ALL OK')

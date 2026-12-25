@@ -1,4 +1,3 @@
-// LibreDoc (AGPL-3.0).
 import { Body, Controller, HttpCode, HttpStatus, Post, UseGuards } from '@nestjs/common';
 import { IsUUID } from 'class-validator';
 import { User, Workspace } from '@docmost/db/types/entity.types';

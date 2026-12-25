@@ -2,7 +2,13 @@ export const APP_NAME = "LibreDoc";
 export const UPSTREAM_NAME = "Docmost";
 export const UPSTREAM_URL = "https://github.com/docmost/docmost";
 
-export const LIBREDOC_VERSION = "1.1.27";
+export const LIBREDOC_VERSION = "1.1.80";
+
+/** "edge-<commit>" in a development build, otherwise empty */
+export const edgeBuild = (): string => {
+  const build: string = import.meta.env.VITE_BUILD_VERSION ?? "";
+  return build.startsWith("edge") ? build : "";
+};
 
 export const UPSTREAM_VERSION = "0.98.2";
 

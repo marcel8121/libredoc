@@ -1,47 +1,45 @@
 #!/usr/bin/env bash
-# LibreDoc: statische Pruefung am Quelltext, dass kein Enterprise-lizenzierter Code gebaut oder ausgeliefert wird.
-# Laeuft in jeder CI (ohne Docker). Das gebaute Image prueft zusaetzlich dev/check-image-licenses.sh.
-# Grundlage: docs/custom/architecture.md, Abschnitt "Enterprise-lizenzierte Pakete".
+# Static check that no enterprise-licensed code is built or shipped. dev/check-image-licenses.sh checks the built image.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 fail=0
-say() { echo "FUND: $*"; fail=1; }
+say() { echo "FOUND: $*"; fail=1; }
 
-# 1. Kein Dockerfile darf Enterprise-Pakete oder ee-Ordner kopieren
+# 1. No Dockerfile may copy enterprise packages or ee folders
 for f in Dockerfile Dockerfile.*; do
   [ -f "$f" ] || continue
   if grep -nE "base-formula|packages/ee|src/ee" "$f" >/dev/null; then
-    say "$f verweist auf Enterprise-Pakete oder ee-Ordner:"; grep -nE "base-formula|packages/ee|src/ee" "$f"
+    say "$f refers to enterprise packages or ee folders:"; grep -nE "base-formula|packages/ee|src/ee" "$f"
   fi
 done
 
-# 2. Apps duerfen nicht von Enterprise-Paketen abhaengen (package.json, Lockdatei, Workspace)
+# 2. Apps must not depend on enterprise packages
 if grep -nE "base-formula" apps/server/package.json apps/client/package.json pnpm-lock.yaml 2>/dev/null; then
-  say "Abhaengigkeit von base-formula gefunden"
+  say "dependency on base-formula found"
 fi
 if ! grep -q "!packages/base-formula" pnpm-workspace.yaml; then
-  say "pnpm-workspace.yaml schliesst packages/base-formula nicht aus"
+  say "pnpm-workspace.yaml does not exclude packages/base-formula"
 fi
 
-# 3. .dockerignore muss die ee-Ordner und das Paket ausschliessen
+# 3. .dockerignore must exclude the ee folders and the package
 for p in "apps/server/src/ee" "apps/client/src/ee" "packages/ee" "packages/base-formula"; do
-  grep -qxF "$p" .dockerignore || say ".dockerignore enthaelt $p nicht"
+  grep -qxF "$p" .dockerignore || say ".dockerignore does not list $p"
 done
 
-# 4. Eigener Code darf nicht aus ee-Ordnern importieren
+# 4. Own code must not import from ee folders
 if grep -rnE "from ['\"].*/ee/|require\(['\"].*/ee/" apps/server/src/libredoc apps/client/src/libredoc 2>/dev/null | grep -v "^apps/client/src/libredoc/.*@/ee" | head -5 | grep . ; then
-  say "Import aus einem ee-Ordner im eigenen Code (siehe oben)"
+  say "own code imports from an ee folder (see above)"
 fi
 
-# 5. Enterprise-lizenzierte Dateien duerfen nicht im Repository liegen (Pfade aus dev/upstream-ignore.txt, LICENSE-Dateien mit Enterprise-Text)
+# 5. No enterprise-licensed files in the repository
 while IFS= read -r p; do
   p="${p%%#*}"; p="$(printf '%s' "$p" | tr -d '[:space:]')"
   case "$p" in apps/*/src/ee|packages/ee|packages/base-formula) ;; *) continue ;; esac
-  if [ -n "$(git ls-files -- "$p")" ]; then say "$p ist im Repository eingecheckt (Enterprise-lizenziert, siehe dev/upstream-ignore.txt)"; fi
+  if [ -n "$(git ls-files -- "$p")" ]; then say "$p is committed (enterprise-licensed, see dev/upstream-ignore.txt)"; fi
 done < dev/upstream-ignore.txt
 for f in $(git ls-files | grep -E '(^|/)LICENSE[^/]*$'); do
-  if grep -q "Docmost Enterprise License" "$f"; then say "$f enthaelt die Docmost-Enterprise-Lizenz"; fi
+  if grep -q "Docmost Enterprise License" "$f"; then say "$f contains the Docmost Enterprise License"; fi
 done
 
-[ "$fail" = 0 ] && echo "OK: keine Enterprise-lizenzierten Inhalte im Bauprozess"
+[ "$fail" = 0 ] && echo "OK: no enterprise-licensed content in the build"
 exit "$fail"

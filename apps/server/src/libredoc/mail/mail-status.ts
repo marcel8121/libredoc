@@ -1,4 +1,3 @@
-// LibreDoc (AGPL-3.0).
 export interface MailEnv {
   getMailDriver(): string;
   getMailFromAddress(): string;
@@ -38,7 +37,7 @@ export interface MailStatus {
   warnings: MailWarning[];
 }
 
-const clean = (v: unknown): string | null => {
+export const clean = (v: unknown): string | null => {
   const s = typeof v === 'string' ? v.trim() : '';
   return s ? s : null;
 };

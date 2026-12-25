@@ -35,6 +35,7 @@ export type ChatEvent =
   | { type: 'done'; messageId: string };
 
 const CONTEXT_PAGE_CHARS = 6_000;
+const INTRO_CHARS = 400;
 
 @Injectable()
 export class AiChatService {
@@ -148,7 +149,7 @@ export class AiChatService {
       .selectFrom('pages')
       .select([
         'id',
-        sql<string>`left(coalesce(text_content, ''), 400)`.as('intro'),
+        sql<string>`left(coalesce(text_content, ''), ${sql.lit(INTRO_CHARS)})`.as('intro'),
         sql<string>`ts_headline('english', substring(coalesce(text_content, ''), 1, 100000), ${query},
           'MinWords=30, MaxWords=70, MaxFragments=3, FragmentDelimiter= ... ')`.as('fragments'),
       ])
@@ -157,13 +158,15 @@ export class AiChatService {
     const byId = new Map(texts.map((t) => [t.id, t]));
     return top.map((page) => {
       const t = byId.get(page.id);
+      // A shorter intro is already the whole page
+      const parts = (t?.intro ?? '').length < INTRO_CHARS ? [t?.intro] : [t?.intro, t?.fragments];
       return {
         id: page.id,
         slugId: page.slugId,
         title: page.title,
         icon: page.icon,
         spaceSlug: page.spaceSlug,
-        excerpt: [t?.intro, t?.fragments].filter(Boolean).join('\n...\n'),
+        excerpt: parts.filter(Boolean).join('\n...\n'),
       };
     });
   }

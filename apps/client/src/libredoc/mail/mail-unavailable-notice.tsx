@@ -1,4 +1,3 @@
-// LibreDoc (AGPL-3.0).
 import { Alert } from "@mantine/core";
 import { IconInfoCircle } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";

@@ -40,7 +40,6 @@ export class StaticModule implements OnModuleInit {
         FILE_IMPORT_SIZE_LIMIT:
           this.environmentService.getFileImportSizeLimit(),
         DRAWIO_URL: this.environmentService.getDrawioUrl(),
-        LIBREDOC_SOURCE_URL: this.environmentService.getLibredocSourceUrl(),
         UNSPLASH_ENABLED: Boolean(
           this.environmentService.getUnsplashAccessKey(),
         ),

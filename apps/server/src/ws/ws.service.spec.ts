@@ -11,7 +11,9 @@ function makeService(accessBySpace: Record<string, string[]>) {
     removeUsersFromSpaceBases: jest.fn(async () => undefined),
   };
   const socketsLeave = jest.fn();
-  const server = { in: jest.fn(() => ({ socketsLeave })) };
+  const room = { socketsLeave, disconnectSockets: jest.fn(), except: () => room };
+  const server = { in: jest.fn(() => room) };
+  const collabAccess = { recheckAccess: jest.fn(async () => undefined) };
 
   const service = new WsService(
     {} as any,
@@ -20,10 +22,11 @@ function makeService(accessBySpace: Record<string, string[]>) {
     baseRealtime as any,
     {} as any,
     {} as any,
+    collabAccess as any,
   );
   service.setServer(server as any);
 
-  return { service, server, socketsLeave, baseRealtime };
+  return { service, server, socketsLeave, baseRealtime, collabAccess };
 }
 
 describe('WsService.removeUsersWithoutSpaceAccess', () => {
@@ -63,5 +66,19 @@ describe('WsService.removeUsersWithoutSpaceAccess', () => {
       ['user_1'],
       'space_2',
     );
+  });
+});
+
+describe('WsService disconnects', () => {
+  it('has open editors checked again when sessions end', () => {
+    const { service, collabAccess } = makeService({});
+    service.disconnectSession('s1');
+    service.disconnectUser('u1');
+    service.disconnectOtherSessions('u2', 's2');
+    expect(collabAccess.recheckAccess.mock.calls).toEqual([
+      [{ sessionIds: ['s1'] }],
+      [{ userIds: ['u1'] }],
+      [{ userIds: ['u2'] }],
+    ]);
   });
 });

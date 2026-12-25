@@ -133,6 +133,7 @@ export class GroupSyncService {
   ): Promise<string | null> {
     const existing = await this.groupRepo.findByName(name, workspaceId);
     if (existing) {
+      // Never take over a manually created group with the same name: it may grant more rights.
       if (!existing.isExternal || existing.scimExternalId) {
         this.logger.warn(
           `Directory group "${name}" matches a manually created group and is skipped. Use an explicit mapping instead.`,

@@ -9,7 +9,9 @@ WORKDIR /app
 COPY . .
 
 RUN pnpm install --frozen-lockfile
-RUN NX_DAEMON=false pnpm build
+# edge-<commit> for development builds, shown on the About page
+ARG BUILD_VERSION=""
+RUN VITE_BUILD_VERSION="$BUILD_VERSION" NX_DAEMON=false pnpm build
 
 FROM base AS installer
 
@@ -40,7 +42,7 @@ RUN mkdir -p /app/data/storage
 
 # pnpm, its store and its caches stay behind in the installer stage
 FROM node:26-slim
-LABEL org.opencontainers.image.source="https://github.com/docmost/docmost"
+LABEL org.opencontainers.image.source="https://github.com/marcel8121/libredoc"
 
 RUN apt-get update \
   && apt-get install -y --no-install-recommends curl bash \

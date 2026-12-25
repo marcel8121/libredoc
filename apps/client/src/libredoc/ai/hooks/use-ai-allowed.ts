@@ -1,4 +1,3 @@
-// LibreDoc (AGPL-3.0).
 import { useQuery } from "@tanstack/react-query";
 import { useAtomValue } from "jotai";
 import { workspaceAtom } from "@/features/user/atoms/current-user-atom.ts";

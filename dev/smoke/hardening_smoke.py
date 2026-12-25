@@ -1,4 +1,4 @@
-# Rauchtest Haertung: API-Schluessel mit Schreibrecht erreichen keine Verwaltungsendpunkte.
+# Smoke test hardening: API keys with write access cannot reach admin endpoints.
 import json, sys, time, subprocess, urllib.request, urllib.error, http.cookiejar
 B = 'http://localhost:3000/api/'
 
@@ -23,16 +23,16 @@ def ok(n, c, x=''):
 subprocess.run('docker compose -f dev/docker-compose.libredoc.yml exec -T redis redis-cli flushall', shell=True, capture_output=True)
 time.sleep(1)
 o = S(); st, d = o.post('auth/login', {'email': 'admin@example.org', 'password': 'Testpasswort-123!'})
-ok('Anmeldung', st == 200, str((st, d)))
+ok('Sign-in', st == 200, str((st, d)))
 
 st, d = o.post('api-keys/create', {'name': 'haertung-test', 'access': 'write', 'expiresAt': time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime(time.time() + 3600))})
-ok('Schluessel mit Schreibrecht angelegt', st == 200, str((st, d)))
+ok('key with write access created', st == 200, str((st, d)))
 data = d['data']; key = data.get('token') or data.get('apiKey') or data.get('key')
 kid = data.get('id') or (data.get('apiKey') or {}).get('id')
-ok('Schluesseltext erhalten', bool(key), str(d)[:200])
+ok('key text received', bool(key), str(d)[:200])
 k = S(key)
 
-# (Pfad, Koerper): jeweils Sitzung erlaubt (nicht 401/403), Schluessel verboten (403)
+# (path, body): session allowed each time (not 401/403), key forbidden (403)
 ENDPOINTS = [
     ('roles', {}), ('roles/create', {}), ('roles/group-role', {}),
     ('mfa/members', {}), ('mfa/reset-user', {'userId': '00000000-0000-4000-8000-000000000000'}),
@@ -49,9 +49,9 @@ ENDPOINTS = [
 ]
 for path, body in ENDPOINTS:
     st, d = k.post(path, body)
-    ok(f'Schluessel abgewiesen: {path}', st == 403 and 'interactive user session' in str(d), str((st, d))[:200])
+    ok(f'key rejected: {path}', st == 403 and 'interactive user session' in str(d), str((st, d))[:200])
     st, d = o.post(path, body)
-    ok(f'Sitzung nicht abgewiesen: {path}', st not in (401, 403) or 'interactive' not in str(d), str((st, d))[:200])
+    ok(f'session not rejected: {path}', st not in (401, 403) or 'interactive' not in str(d), str((st, d))[:200])
 
-st, d = o.post('api-keys/revoke', {'apiKeyId': kid}); ok('Schluessel widerrufen', st == 200, str((st, d)))
-print('ALLES OK')
+st, d = o.post('api-keys/revoke', {'apiKeyId': kid}); ok('key revoked', st == 200, str((st, d)))
+print('ALL OK')

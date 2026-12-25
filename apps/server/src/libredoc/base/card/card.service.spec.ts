@@ -3,7 +3,6 @@ jest.mock('@docmost/db/utils', () => ({ executeTx: async (db: any, fn: any) => f
 import { BaseCardService } from './card.service';
 import { MAX_COMMENTS_PER_PAGE, MAX_COMMENTS_PER_ROW, cleanComment } from './card.util';
 
-/** Attrappe fuer Kysely: jeder Aufruf gibt die Kette zurueck, `execute*` liefert der Reihe nach die vorbereiteten Ergebnisse. */
 function fakeDb(results: any[] = []) {
   const calls: { fn: string; args: any[] }[] = [];
   const queue = [...results];
@@ -43,7 +42,7 @@ function build(dbResults: any[], pageAccess: Record<string, any> = {}) {
 }
 
 describe('cleanComment', () => {
-  it('entfernt Steuer- und Richtungszeichen, behält Umbrüche, kürzt und trimmt', () => {
+  it('removes control and direction characters, keeps line breaks, truncates and trims', () => {
     expect(cleanComment('  Hallo\u0000 \u202Ewelt\r\nZeile 2  ')).toBe('Hallo welt\nZeile 2');
     expect(cleanComment('x'.repeat(5000))).toHaveLength(4000);
     expect(cleanComment('   ')).toBe('');
@@ -51,25 +50,25 @@ describe('cleanComment', () => {
   });
 });
 
-describe('BaseCardService: Kommentare', () => {
-  it('legen verlangt das Kommentarrecht (wie Seitenkommentare), vor allem anderen', async () => {
+describe('BaseCardService: comments', () => {
+  it('creating requires comment rights (as for page comments), before anything else', async () => {
     const { service, calls } = build([], { validateCanComment: jest.fn().mockRejectedValue(new ForbiddenException()) });
     await expect(service.createComment(user, 'w1', 'p1', ROW, 'Hallo')).rejects.toBeInstanceOf(ForbiddenException);
     expect(calls.some((c) => c.fn === 'insertInto')).toBe(false);
   });
 
-  it('eine unbekannte Zeile gibt 404 (die Zeile wird beim Anlegen gesperrt)', async () => {
+  it('an unknown row returns 404 (the row is locked on creation)', async () => {
     const { service } = build([undefined]);
     await expect(service.createComment(user, 'w1', 'p1', ROW, 'Hallo')).rejects.toBeInstanceOf(NotFoundException);
   });
 
-  it('ein leerer Kommentar wird abgelehnt, ohne die Datenbank anzufassen', async () => {
+  it('an empty comment is rejected without touching the database', async () => {
     const { service, calls } = build([]);
     await expect(service.createComment(user, 'w1', 'p1', ROW, '  \u0000 ')).rejects.toBeInstanceOf(BadRequestException);
     expect(calls).toHaveLength(0);
   });
 
-  it('die Grenzen pro Karte und pro Datenbank gelten, geprüft unter der Zeilensperre', async () => {
+  it('the per-card and per-database limits apply, checked under the row lock', async () => {
     const perRow = build([{ id: ROW }, { n: String(MAX_COMMENTS_PER_ROW) }]);
     await expect(perRow.service.createComment(user, 'w1', 'p1', ROW, 'Hallo')).rejects.toBeInstanceOf(BadRequestException);
     expect(perRow.calls.some((c) => c.fn === 'forUpdate')).toBe(true);
@@ -79,7 +78,7 @@ describe('BaseCardService: Kommentare', () => {
     expect(perPage.calls.some((c) => c.fn === 'insertInto')).toBe(false);
   });
 
-  it('speichert den bereinigten Text mit Autor; das Audit-Log enthält nur die Länge', async () => {
+  it('saves the cleaned text with author; the audit log contains only the length', async () => {
     const saved = { id: 'c1', rowId: ROW, content: 'Hallo Welt', createdAt: 'x', updatedAt: 'x' };
     const { service, audit, calls } = build([{ id: ROW }, { n: '3' }, { n: '10' }, saved]);
     const res = await service.createComment(user, 'w1', 'p1', ROW, 'Hallo\u0000 Welt');
@@ -92,12 +91,12 @@ describe('BaseCardService: Kommentare', () => {
     expect(logged).not.toContain('Hallo');
   });
 
-  it('ändern darf nur der Autor', async () => {
+  it('only the author may edit', async () => {
     const { service } = build([{ id: 'c1', creatorId: 'other', rowId: ROW }]);
     await expect(service.updateComment(user, 'w1', 'p1', 'c1', 'neu')).rejects.toBeInstanceOf(ForbiddenException);
   });
 
-  it('löschen: eigene mit Leserecht, fremde nur mit Bearbeitungsrecht', async () => {
+  it('delete: own with read rights, others only with edit rights', async () => {
     const own = build([{ id: 'c1', creatorId: 'u1', rowId: ROW }, undefined]);
     await own.service.deleteComment(user, 'w1', 'p1', 'c1');
     expect(own.access.validateCanView).toHaveBeenCalled();
@@ -114,17 +113,17 @@ describe('BaseCardService: Kommentare', () => {
     expect(mod.access.validateCanEdit).toHaveBeenCalled();
   });
 
-  it('ein Kommentar einer anderen Datenbank ist nicht auffindbar', async () => {
+  it('a comment from another database cannot be found', async () => {
     const { service } = build([undefined]);
     await expect(service.deleteComment(user, 'w1', 'p1', 'c9')).rejects.toBeInstanceOf(NotFoundException);
   });
 
-  it('Lesen braucht das Leserecht', async () => {
+  it('reading needs read rights', async () => {
     const { service } = build([], { validateCanView: jest.fn().mockRejectedValue(new ForbiddenException()) });
     await expect(service.listComments(user, 'w1', 'p1', ROW)).rejects.toBeInstanceOf(ForbiddenException);
   });
 
-  it('Übersicht: Zahlen je Karte aus der Datenbank, ohne Checklisten zu laden', async () => {
+  it('overview: counts per card from the database, without loading checklists', async () => {
     const { service, calls } = build([
       [{ rowId: 'r1', n: '3' }],
       [{ rowId: 'r1', total: '5', done: '2' }, { rowId: 'r2', total: '0', done: '0' }],
@@ -140,7 +139,7 @@ describe('BaseCardService: Kommentare', () => {
     expect(calls.some((c) => c.fn === 'select' && JSON.stringify(c.args).includes('"items"'))).toBe(false);
   });
 
-  it('ohne Leserecht gibt es keinen Hinweis, ob ein Kommentar existiert (Recht vor Nachschlagen)', async () => {
+  it('without read rights there is no hint whether a comment exists (rights before lookup)', async () => {
     const { service, calls } = build([{ id: 'c1', creatorId: 'other', rowId: ROW }], { validateCanView: jest.fn().mockRejectedValue(new ForbiddenException()) });
     await expect(service.updateComment(user, 'w1', 'p1', 'c1', 'x')).rejects.toBeInstanceOf(ForbiddenException);
     await expect(service.deleteComment(user, 'w1', 'p1', 'c1')).rejects.toBeInstanceOf(ForbiddenException);

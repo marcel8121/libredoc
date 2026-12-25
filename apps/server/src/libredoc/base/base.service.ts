@@ -1,6 +1,7 @@
 // LibreDoc (AGPL-3.0). Derived from LT4-Docs (https://github.com/Lolotron4/LT4-Docs_a_Docmost-Fork, AGPL-3.0).
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Inject,
   Injectable,
@@ -55,6 +56,7 @@ import {
   isFixedType,
   cleanText,
   convertCells,
+  keepUnknownOptions,
   getOptions,
   sanitizeCell,
   sanitizeTypeOptions,
@@ -389,15 +391,25 @@ export class BaseService {
       return updated && publicProp(updated);
     }
 
-    let typeOptions =
-      dto.typeOptions !== undefined
-        ? sanitizeTypeOptions(newType, dto.typeOptions)
-        : newType === prop.type
-          ? (prop.typeOptions as any)
-          : sanitizeTypeOptions(newType, {});
-
+    const changesValues = newType !== prop.type || dto.typeOptions !== undefined;
     await executeTx(this.db, async (trx) => {
-      if (newType !== prop.type || dto.typeOptions !== undefined) {
+      const locked = await trx
+        .selectFrom('baseProperties')
+        .select(['type', 'typeOptions'])
+        .where('pageId', '=', page.id)
+        .where('id', '=', prop.id)
+        .where('deletedAt', 'is', null)
+        .forUpdate()
+        .executeTakeFirst();
+      if (!locked) throw new NotFoundException('Property not found');
+      if (changesValues && locked.type !== prop.type) {
+        throw new ConflictException('Someone else has just changed this property. Please try again.');
+      }
+      let typeOptions = sanitizeTypeOptions(
+        newType,
+        keepUnknownOptions(locked.typeOptions, dto.typeOptions ?? {}, dto.knownOptionIds),
+      );
+      if (changesValues) {
         const rows = await trx
           .selectFrom('baseRows')
           .select(['id', 'cells'])
@@ -409,7 +421,7 @@ export class BaseService {
         let values = old;
         if (newType !== prop.type) {
           const converted = convertCells(
-            { type: prop.type, typeOptions: prop.typeOptions },
+            { type: prop.type, typeOptions: locked.typeOptions },
             { type: newType, typeOptions },
             old,
           );
@@ -431,11 +443,11 @@ export class BaseService {
       }
       await trx
         .updateTable('baseProperties')
-        .set({ name, type: newType, typeOptions: json(typeOptions), updatedAt: new Date() })
+        .set({ name, ...(changesValues ? { type: newType, typeOptions: json(typeOptions) } : {}), updatedAt: new Date() })
         .where('pageId', '=', page.id)
         .where('id', '=', prop.id)
         .execute();
-      await this.refreshFormulas(trx, page.id, prop.id, { renamed: name !== prop.name, forceRecompute: newType !== prop.type || dto.typeOptions !== undefined });
+      await this.refreshFormulas(trx, page.id, prop.id, { renamed: name !== prop.name, forceRecompute: changesValues });
     });
     this.audit(LibredocAuditEvent.BASE_PROPERTY_UPDATED, page, {
       property: name,
@@ -490,6 +502,8 @@ export class BaseService {
           else cells[prop.id] = clean;
           await trx.updateTable('baseRows').set({ cells: json(cells), updatedAt: new Date(), lastUpdatedById: user.id }).where('id', '=', r.id).execute();
         }
+      }
+      if (change.op === 'remove' || change.op === 'rename') {
         await this.refreshFormulas(trx, page.id, prop.id, { renamed: false, forceRecompute: true });
       }
     });
@@ -561,7 +575,7 @@ export class BaseService {
 
     const props = await this.listProperties(page.id);
     const prelim = this.cleanCells(props, {}, dto.cells ?? {});
-    await this.dropUnknownPeople(workspaceId, props, dto.cells ?? {}, prelim);
+    await this.dropUnknownPeople(workspaceId, props, dto.cells ?? {}, prelim, {});
     const created = new Date();
     const cells = applyFormulasToRow(props, prelim, { createdAt: created, updatedAt: created }, created);
     this.checkRowSize(cells);
@@ -594,7 +608,7 @@ export class BaseService {
         .executeTakeFirst();
       if (!row) throw new NotFoundException('Row not found');
       const prelim = this.cleanCells(props, (row.cells as any) ?? {}, dto.cells);
-      await this.dropUnknownPeople(workspaceId, props, dto.cells, prelim);
+      await this.dropUnknownPeople(workspaceId, props, dto.cells, prelim, (row.cells as any) ?? {});
       const now = new Date();
       const cells = applyFormulasToRow(props, prelim, { createdAt: row.createdAt, updatedAt: now }, now);
       this.checkRowSize(cells);
@@ -776,6 +790,7 @@ export class BaseService {
     props: PropertyRow[],
     patch: Record<string, unknown>,
     cells: Record<string, unknown>,
+    stored: Record<string, unknown>,
   ) {
     const personProps = props.filter((p) => p.type === 'person' && p.id in patch && Array.isArray(cells[p.id]));
     if (!personProps.length) return;
@@ -790,7 +805,8 @@ export class BaseService {
       .execute();
     const valid = new Set(found.map((u) => u.id));
     for (const p of personProps) {
-      const kept = (cells[p.id] as string[]).filter((id) => valid.has(id));
+      const before = Array.isArray(stored[p.id]) ? (stored[p.id] as string[]) : [];
+      const kept = (cells[p.id] as string[]).filter((id) => valid.has(id) || before.includes(id));
       if (kept.length) cells[p.id] = kept;
       else delete cells[p.id];
     }

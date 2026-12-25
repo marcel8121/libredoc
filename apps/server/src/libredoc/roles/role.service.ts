@@ -1,6 +1,7 @@
 // LibreDoc (AGPL-3.0). Derived from LT4-Docs (https://github.com/Lolotron4/LT4-Docs_a_Docmost-Fork, AGPL-3.0).
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Inject,
   Injectable,
@@ -34,6 +35,7 @@ import {
   hasPermission,
   isBelow,
   isOwner,
+  mergeStoredRoles,
   PERMISSIONS,
   Permission,
   permissionsOf,
@@ -61,6 +63,9 @@ function safeParse(value: string): unknown {
     return [];
   }
 }
+
+const fingerprint = (roles: Role[]) =>
+  JSON.stringify(roles.map((r) => [r.key, r.name, r.description, [...r.permissions].sort()]));
 
 @Injectable()
 export class RoleService implements OnModuleInit, OnModuleDestroy {
@@ -247,6 +252,7 @@ export class RoleService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  // Nobody may grant or remove a right they do not have themselves.
   mergePermissions(
     user: User,
     current: Permission[],
@@ -300,6 +306,21 @@ export class RoleService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  /** Saving writes all roles, so it must not bring back what another administrator has just changed. */
+  private async assertUnchanged(workspaceId: string, trx: any) {
+    await sql`SELECT pg_advisory_xact_lock(hashtext(${'libredoc-roles:' + workspaceId}))`.execute(trx);
+    const rows = await libredocDb(trx)
+      .selectFrom('libredocRoles')
+      .selectAll()
+      .where('workspaceId', '=', workspaceId)
+      .execute();
+    const stored = mergeStoredRoles(rows.map((r) => this.toRole(r)));
+    if (fingerprint(stored) !== fingerprint(getWorkspaceRoles(workspaceId))) {
+      await this.reloadWorkspace(workspaceId);
+      throw new ConflictException('Someone else has just changed the roles. Please try again.');
+    }
+  }
+
   async create(user: User, dto: CreateRoleDto) {
     this.assertCanManageRoles(user);
     const ws = user.workspaceId;
@@ -324,6 +345,7 @@ export class RoleService implements OnModuleInit, OnModuleDestroy {
     roles.splice(insertAt, 0, role);
 
     await executeTx(this.db, async (trx) => {
+      await this.assertUnchanged(ws, trx);
       await this.persist(ws, roles, trx);
     });
     await this.reloadWorkspace(ws);
@@ -359,6 +381,7 @@ export class RoleService implements OnModuleInit, OnModuleDestroy {
     }
 
     await executeTx(this.db, async (trx) => {
+      await this.assertUnchanged(ws, trx);
       await this.persist(ws, roles, trx);
     });
     await this.reloadWorkspace(ws);
@@ -397,6 +420,7 @@ export class RoleService implements OnModuleInit, OnModuleDestroy {
     [roles[i], roles[j]] = [roles[j], roles[i]];
 
     await executeTx(this.db, async (trx) => {
+      await this.assertUnchanged(ws, trx);
       await this.persist(ws, roles, trx);
     });
     await this.reloadWorkspace(ws);
@@ -426,6 +450,7 @@ export class RoleService implements OnModuleInit, OnModuleDestroy {
 
     const roles = getWorkspaceRoles(ws).filter((r) => r.key !== dto.key);
     await executeTx(this.db, async (trx) => {
+      await this.assertUnchanged(ws, trx);
       const t = libredocDb(trx);
       await t
         .updateTable('users')

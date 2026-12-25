@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import { useAtomValue } from "jotai";
 import { announcementBannersHeightAtom } from "@/ee/announcement/atoms/announcement-atoms";
 import { HeadingLink, recalculateLinks } from "./table-of-contents.utils";
+import { openParentToggles } from "@/features/editor/utils/open-parent-toggles";
 
 type TableOfContentsProps = {
   editor: ReturnType<typeof useEditor>;
@@ -34,6 +35,7 @@ export const TableOfContents: FC<TableOfContentsProps> = (props) => {
 
     const { node } = view.domAtPos(position);
     const element = node as HTMLElement;
+    openParentToggles(element);
     const scrollPosition =
       element.getBoundingClientRect().top + window.scrollY - headerOffset;
 

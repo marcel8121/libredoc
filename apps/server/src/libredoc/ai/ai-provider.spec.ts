@@ -40,7 +40,7 @@ const run = async (extra: Record<string, unknown> = {}) => {
 const sse = (obj: unknown) => `data: ${JSON.stringify(obj)}\n\n`;
 
 describe('streamChat', () => {
-  it('liefert die Textstücke', async () => {
+  it('yields the text chunks', async () => {
     reply = (res) => {
       res.write(sse({ choices: [{ delta: { content: 'Hal' } }] }));
       res.write(sse({ choices: [{ delta: { content: 'lo' } }] }));
@@ -50,18 +50,18 @@ describe('streamChat', () => {
     expect(lastBody.chat_template_kwargs).toBeUndefined();
   });
 
-  it('meldet einen Fehler, wenn das Modell nur gedacht und keinen Text geliefert hat', async () => {
+  it('reports an error when the model only reasoned and returned no text', async () => {
     reply = (res) => {
       res.write(sse({ choices: [{ delta: { reasoning_content: 'hmm' } }] }));
       res.write(sse({ choices: [{ delta: {}, finish_reason: 'length' }] }));
       res.end('data: [DONE]\n\n');
     };
     await expect(run()).rejects.toMatchObject({ code: 'empty' });
-    reply = (res) => res.end(); // Strom ohne [DONE] und ohne Text
+    reply = (res) => res.end();
     await expect(run()).rejects.toBeInstanceOf(AiProviderError);
   });
 
-  it('schaltet auf Wunsch die Denkphase ab', async () => {
+  it('turns off the reasoning phase on request', async () => {
     reply = (res) => {
       res.write(sse({ choices: [{ delta: { content: 'x' } }] }));
       res.end('data: [DONE]\n\n');

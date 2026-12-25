@@ -173,6 +173,15 @@ export class SubjectReportService {
       .limit(FETCH)
       .execute();
 
+    const pagePermissions = await db
+      .selectFrom('pagePermissions as pp')
+      .innerJoin('pageAccess as pa', 'pa.id', 'pp.pageAccessId')
+      .select(['pa.pageId', 'pp.role', 'pp.createdAt'])
+      .where('pp.userId', '=', uid)
+      .where('pa.workspaceId', '=', workspaceId)
+      .limit(FETCH)
+      .execute();
+
     const audit = await db
       .selectFrom('audit')
       .select(['id', 'event', 'createdAt', 'actorId', 'resourceType', 'resourceId', 'spaceId', 'ipAddress', 'userAgent'])
@@ -193,13 +202,15 @@ export class SubjectReportService {
         .executeTakeFirst();
       return Number(row?.n ?? 0);
     };
-    const [favorites, watchers, baseRows, notifications, aiChats, cardComments] = await Promise.all([
+    const [favorites, watchers, baseRows, notifications, aiChats, cardComments, checklists, pageVersions] = await Promise.all([
       count('favorites', 'userId'),
       count('watchers', 'userId'),
       count('baseRows', 'creatorId'),
       count('notifications', 'userId'),
       count('aiChats', 'creatorId'),
       count('libredocBaseRowComments', 'creatorId'),
+      count('libredocBaseRowChecklists', 'creatorId'),
+      count('pageHistory', 'lastUpdatedById'),
     ]);
 
     return {
@@ -211,9 +222,10 @@ export class SubjectReportService {
       identities: toSection(identities.map(shapeIdentity)),
       groups: toSection(groups.map((g: any) => ({ id: g.id, name: g.name }))),
       spaces: toSection(spaces.map((s: any) => ({ id: s.id, name: s.name ?? null, role: s.role }))),
+      pagePermissions: toSection(pagePermissions.map((p: any) => ({ pageId: p.pageId, role: p.role, since: p.createdAt }))),
       sessions: toSection(sessions.map(shapeSession)),
       apiKeys: toSection(apiKeys.map(shapeApiKey)),
-      counts: { favorites, watchedItems: watchers, baseRows, notifications, aiChats, cardComments },
+      counts: { favorites, watchedItems: watchers, baseRows, notifications, aiChats, cardComments, checklists, pageVersions },
       content: {
         pages: toSection(pages.map(shapeContentRef)),
         comments: toSection(comments.map(shapeContentRef)),

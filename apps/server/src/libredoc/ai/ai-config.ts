@@ -1,4 +1,3 @@
-// LibreDoc (AGPL-3.0).
 export type AiLevel = 'none' | 'local' | 'external';
 
 export const SUPPORTED_DRIVERS = ['openai-compatible', 'ollama', 'openai'] as const;
@@ -20,6 +19,7 @@ export type AiConfig = {
   level: AiLevel;
   driver?: string;
   model?: string;
+  chatModel?: string;
   baseUrl?: string;
   host?: string;
   apiKey?: string;
@@ -34,6 +34,7 @@ export const MAX_PROMPT_CHARS = 2_000;
 export type RawAiEnv = {
   driver?: string;
   model?: string;
+  chatModel?: string;
   openAiUrl?: string;
   openAiKey?: string;
   ollamaUrl?: string;
@@ -91,6 +92,7 @@ export function baseConfig(env: RawAiEnv): AiConfig {
     level: 'none',
     driver,
     model,
+    chatModel: env.chatModel?.trim() || undefined,
     baseUrl: url,
     host: new URL(url).host,
     apiKey: env.openAiKey?.trim() || undefined,

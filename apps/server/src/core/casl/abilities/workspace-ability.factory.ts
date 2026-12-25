@@ -37,7 +37,6 @@ function buildWorkspaceAbility(permissions: Permission[]) {
     createMongoAbility,
   );
 
-  // Grundrechte jedes Mitglieds (wie die eingebaute Member-Rolle in Docmost)
   can(WorkspaceCaslAction.Read, WorkspaceCaslSubject.Settings);
   can(WorkspaceCaslAction.Read, WorkspaceCaslSubject.Member);
   can(WorkspaceCaslAction.Read, WorkspaceCaslSubject.Space);

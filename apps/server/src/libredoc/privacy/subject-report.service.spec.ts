@@ -5,7 +5,6 @@ import { setWorkspaceRoles } from '../roles/role-store';
 const WS = '99999999-9999-4999-8999-999999999999';
 const OTHER_WS = '88888888-8888-4888-8888-888888888888';
 
-/** Kysely-Attrappe: merkt sich jede Abfrage (Tabelle, Spalten, Bedingungen). */
 function fakeDb() {
   const queries: { table: string; selects: any[]; wheres: any[][] }[] = [];
   const db: any = {
@@ -50,7 +49,7 @@ const person = (over: any = {}) => ({ id: 't', workspaceId: WS, role: 'member', 
 describe('SubjectReportService.create', () => {
   beforeEach(() => setWorkspaceRoles(WS, []));
 
-  it('liefert Bericht, schreibt Audit ohne Berichtsinhalt', async () => {
+  it('returns the report, writes an audit entry without report content', async () => {
     const { svc, audit } = build(person());
     const r: any = await svc.create(admin, workspace, 't');
     expect(r.report).toBe('subject-access');
@@ -63,14 +62,14 @@ describe('SubjectReportService.create', () => {
     expect(JSON.stringify(entry)).not.toContain('t@example.org');
   });
 
-  it('ohne Recht "members" nicht, und es wird nicht gelesen', async () => {
+  it('not without the "members" right, and nothing is read', async () => {
     const { svc, audit, queries } = build(person());
     await expect(svc.create(member, workspace, 't')).rejects.toThrow(ForbiddenException);
     expect(queries).toHaveLength(0);
     expect(audit.log).not.toHaveBeenCalled();
   });
 
-  it('nicht fuer Personen mit gleichem oder hoeherem Rang', async () => {
+  it('not for people with equal or higher rank', async () => {
     for (const role of ['owner', 'admin']) {
       const { svc, queries, audit } = build(person({ role }));
       await expect(svc.create(admin, workspace, 't')).rejects.toThrow(/equal to or above/);
@@ -79,13 +78,13 @@ describe('SubjectReportService.create', () => {
     }
   });
 
-  it('Besitzer darf alle Konten und deaktivierte Konten', async () => {
+  it('the owner may see all accounts and deactivated accounts', async () => {
     const { svc } = build(person({ role: 'admin', deactivatedAt: new Date() }));
     const r: any = await svc.create(owner, workspace, 't');
     expect(r.account.status).toBe('deactivated');
   });
 
-  it('geloeschte, unbekannte und fremde Konten: 404', async () => {
+  it('deleted, unknown and foreign accounts: 404', async () => {
     await expect(build(undefined).svc.create(admin, workspace, 'x')).rejects.toThrow(NotFoundException);
     await expect(build(person({ deletedAt: new Date() })).svc.create(admin, workspace, 't')).rejects.toThrow(NotFoundException);
     await expect(build(person({ workspaceId: OTHER_WS })).svc.create(admin, workspace, 't')).rejects.toThrow(NotFoundException);
@@ -95,11 +94,10 @@ describe('SubjectReportService.create', () => {
     const { svc } = build(person());
     for (let i = 0; i < 10; i++) await svc.create(admin, workspace, 't');
     await expect(svc.create(admin, workspace, 't')).rejects.toThrow(HttpException);
-    // andere Person ist nicht betroffen
     await expect(svc.create(owner, workspace, 't')).resolves.toBeDefined();
   });
 
-  it('jede Abfrage ist auf den Arbeitsbereich begrenzt und liest keine Zugangsdaten-Spalten', async () => {
+  it('every query is limited to the workspace and reads no credential columns', async () => {
     const { svc, queries } = build(person());
     await svc.create(admin, workspace, 't');
     expect(queries.length).toBeGreaterThanOrEqual(12);

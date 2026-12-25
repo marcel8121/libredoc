@@ -235,12 +235,16 @@ export function resolveNames(
   return { ast: resolved, dependencies: [...deps].sort() };
 }
 
+/** Formulas have no notation with an exponent such as 1e-7. */
+const printNumber = (n: number) =>
+  String(n).includes('e') ? n.toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: 100 }) : String(n);
+
 export function printFormula(ast: FormulaAst, nameById: ReadonlyMap<string, string>): string {
   const q = (s: string) => `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n').replace(/\t/g, '\\t')}"`;
   const go = (n: FormulaAst, parent = 0): string => {
     switch (n.t) {
       case 'num':
-        return String(n.v);
+        return printNumber(n.v);
       case 'str':
         return q(n.v);
       case 'bool':

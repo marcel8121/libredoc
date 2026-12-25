@@ -12,7 +12,9 @@ export const recalculateLinks = (editor: Editor) => {
   const links: HeadingLink[] = [];
 
   editor.state.doc.descendants((node, pos) => {
-    if (node.type.name !== "heading") return;
+    const isToggleHeading =
+      node.type.name === "detailsSummary" && node.attrs.level;
+    if (node.type.name !== "heading" && !isToggleHeading) return;
 
     const label = node.textContent;
     const level = Number(node.attrs.level);

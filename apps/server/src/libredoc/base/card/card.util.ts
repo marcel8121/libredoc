@@ -1,4 +1,3 @@
-// LibreDoc (AGPL-3.0).
 import { cleanText } from '../base.util';
 
 export const MAX_COMMENT_CHARS = 4000;

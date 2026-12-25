@@ -1,8 +1,8 @@
 // LibreDoc (AGPL-3.0). Derived from LT4-Docs (https://github.com/Lolotron4/LT4-Docs_a_Docmost-Fork, AGPL-3.0).
 import { Fragment, useEffect, useRef, useState } from "react";
-import { ActionIcon, Badge, Button, Group, Menu, Select, Stack, Text, TextInput, UnstyledButton } from "@mantine/core";
+import { ActionIcon, Badge, Button, Group, Menu, Select, Stack, Text, TextInput, Tooltip, UnstyledButton } from "@mantine/core";
 import { modals } from "@mantine/modals";
-import { IconArrowDown, IconArrowLeft, IconArrowRight, IconArrowUp, IconDots, IconChecklist, IconExternalLink, IconPaperclip, IconMessage, IconPencil, IconPlus, IconSettings, IconTrash } from "@tabler/icons-react";
+import { IconAlignLeft, IconArrowDown, IconArrowLeft, IconArrowRight, IconArrowUp, IconDots, IconChecklist, IconExternalLink, IconPaperclip, IconMessage, IconPencil, IconPlus, IconSettings, IconTrash } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { IBase, IBaseProperty, IBaseRow, IBaseView, ISelectOption } from "../../types/base.types";
 import { BaseActions } from "../../queries/base-query";
@@ -98,7 +98,9 @@ export function KanbanBoard({ base, view, properties, rows, editable, actions, o
 
   const primary = base.properties.find((p) => p.isPrimary);
   const labelProp = labelPropertyOf(base.properties);
-  const shown = properties.filter((p) => !p.isPrimary && p.id !== groupProp.id && p.id !== labelProp?.id);
+  const shown = properties.filter((p) => !p.isPrimary && p.type !== "longText" && p.id !== groupProp.id && p.id !== labelProp?.id);
+  const longTextIds = base.properties.filter((p) => p.type === "longText" && !p.isPrimary).map((p) => p.id);
+  const hasDescription = (row: IBaseRow) => longTextIds.some((id) => String(row.cells[id] ?? "").trim() !== "");
   const options = optionsOf(groupProp);
   const groups: { id: string; option: ISelectOption | null }[] = [
     ...options.map((o) => ({ id: o.id, option: o })),
@@ -346,9 +348,9 @@ export function KanbanBoard({ base, view, properties, rows, editable, actions, o
                       </Text>
                     )}
                   </Text>
-                  <CardBadges summary={summary?.[row.id]} />
+                  <CardBadges summary={summary?.[row.id]} hasDescription={hasDescription(row)} />
                   {shown.length > 0 && (
-                    <Stack gap={4} mt={6}>
+                    <Stack gap={4} mt={6} className={classes.cardValues}>
                       {shown.map((p) => (
                         <CardValue key={p.id} prop={p} row={row} />
                       ))}
@@ -411,7 +413,7 @@ export function KanbanBoard({ base, view, properties, rows, editable, actions, o
             {editable && (
               <UnstyledButton
                 className={classes.addRow}
-                style={{ height: 30, borderRadius: 6 }}
+                style={{ height: 32, borderRadius: 8 }}
                 onClick={async () => {
                   const row = await actions.addRow({
                     cells: id === NONE ? {} : { [groupProp.id]: id },
@@ -427,7 +429,7 @@ export function KanbanBoard({ base, view, properties, rows, editable, actions, o
         );
       })}
       {editable && (
-        <div style={{ flex: "0 0 272px" }}>
+        <div className={classes.addColumn}>
           {addingName === null ? (
             <Button variant="light" color="gray" size="xs" leftSection={<IconPlus size={14} />} onClick={() => setAddingName("")}>
               {t("Add column")}
@@ -464,18 +466,34 @@ export function KanbanBoard({ base, view, properties, rows, editable, actions, o
   );
 }
 
-function CardBadges({ summary }: { summary?: { comments: number; checklistDone: number; checklistTotal: number; files?: number } }) {
+function CardBadges({
+  summary,
+  hasDescription,
+}: {
+  summary?: { comments: number; checklistDone: number; checklistTotal: number; files?: number };
+  hasDescription: boolean;
+}) {
   const { t } = useTranslation();
+  const comments = summary?.comments ?? 0;
   const files = summary?.files ?? 0;
-  if (!summary || (summary.comments === 0 && summary.checklistTotal === 0 && files === 0)) return null;
-  const complete = summary.checklistTotal > 0 && summary.checklistDone === summary.checklistTotal;
+  const done = summary?.checklistDone ?? 0;
+  const total = summary?.checklistTotal ?? 0;
+  if (!hasDescription && comments === 0 && total === 0 && files === 0) return null;
+  const complete = total > 0 && done === total;
   return (
     <Group gap={10} mt={6} c="dimmed" wrap="nowrap">
-      {summary.comments > 0 && (
-        <Group gap={4} wrap="nowrap" role="img" aria-label={t("{{count}} comments", { count: summary.comments })}>
+      {hasDescription && (
+        <Tooltip label={t("This card has a description")} withinPortal>
+          <Group wrap="nowrap" role="img" aria-label={t("This card has a description")}>
+            <IconAlignLeft size={13} aria-hidden />
+          </Group>
+        </Tooltip>
+      )}
+      {comments > 0 && (
+        <Group gap={4} wrap="nowrap" role="img" aria-label={t("{{count}} comments", { count: comments })}>
           <IconMessage size={13} aria-hidden />
           <Text size="xs" aria-hidden>
-            {summary.comments}
+            {comments}
           </Text>
         </Group>
       )}
@@ -487,17 +505,17 @@ function CardBadges({ summary }: { summary?: { comments: number; checklistDone: 
           </Text>
         </Group>
       )}
-      {summary.checklistTotal > 0 && (
+      {total > 0 && (
         <Group
           gap={4}
           wrap="nowrap"
           c={complete ? "green.8" : undefined}
           role="img"
-          aria-label={t("{{done}} of {{total}} done", { done: summary.checklistDone, total: summary.checklistTotal })}
+          aria-label={t("{{done}} of {{total}} done", { done, total })}
         >
           <IconChecklist size={13} aria-hidden />
           <Text size="xs" aria-hidden>
-            {summary.checklistDone}/{summary.checklistTotal}
+            {done}/{total}
           </Text>
         </Group>
       )}
@@ -533,8 +551,10 @@ export function CardValue({ prop, row }: { prop: IBaseProperty; row: IBaseRow })
   }
   return (
     <Group gap={4} wrap="nowrap" c="dimmed">
-      <PropertyIcon type={prop.type} size={12} />
-      <Text size="xs" truncate>
+      <span className={classes.cardIcon}>
+        <PropertyIcon type={prop.type} size={12} />
+      </span>
+      <Text size="xs" truncate miw={0}>
         {prop.type === "date"
           ? formatDateValue(value)
           : prop.type === "createdAt" || prop.type === "updatedAt"

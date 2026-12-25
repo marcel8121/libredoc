@@ -17,16 +17,16 @@ const env = (o: Partial<Record<keyof MailEnv, any>> = {}): MailEnv =>
   }) as MailEnv;
 
 describe('buildMailStatus', () => {
-  it('Standard (log): es wird nichts versendet', () => {
+  it('default (log): nothing is sent', () => {
     const s = buildMailStatus(env());
     expect(s).toMatchObject({ driver: 'log', sends: false, ready: false, warnings: ['log-driver'] });
   });
 
-  it('unbekannter Treiber gilt wie log', () => {
+  it('treats an unknown driver like log', () => {
     expect(buildMailStatus(env({ getMailDriver: 'irgendwas' })).sends).toBe(false);
   });
 
-  it('SMTP vollstaendig: bereit, STARTTLS Pflicht, Zugangsdaten nur als ja/nein', () => {
+  it('complete SMTP: ready, STARTTLS required, credentials only as yes/no', () => {
     const s = buildMailStatus(
       env({ getMailDriver: 'SMTP', getSmtpHost: 'mail.example.org', getSmtpPort: 587, getMailFromAddress: 'libredoc@example.org', getSmtpUsername: 'dienst', getSmtpPassword: 'geheim-123' }),
     );
@@ -34,7 +34,7 @@ describe('buildMailStatus', () => {
     expect(JSON.stringify(s)).not.toMatch(/geheim-123|dienst/);
   });
 
-  it('SMTP: TLS-Arten', () => {
+  it('SMTP: TLS modes', () => {
     const base = { getMailDriver: 'smtp', getSmtpHost: 'h', getMailFromAddress: 'a@b.c', getSmtpUsername: 'u', getSmtpPassword: 'p' };
     expect(buildMailStatus(env({ ...base, getSmtpSecure: true, getSmtpPort: 465 })).tls).toBe('implicit');
     const none = buildMailStatus(env({ ...base, getSmtpIgnoreTLS: true }));
@@ -45,13 +45,13 @@ describe('buildMailStatus', () => {
     expect(optional.warnings).toContain('tls-optional');
   });
 
-  it('SMTP ohne Host oder Absender ist nicht bereit', () => {
+  it('SMTP without host or sender is not ready', () => {
     const s = buildMailStatus(env({ getMailDriver: 'smtp' }));
     expect(s.ready).toBe(false);
     expect(s.warnings).toEqual(expect.arrayContaining(['no-host', 'no-from-address', 'no-credentials']));
   });
 
-  it('Postmark wird als externer Dienst gewarnt', () => {
+  it('warns that Postmark is an external service', () => {
     const s = buildMailStatus(env({ getMailDriver: 'postmark', getMailFromAddress: 'a@b.c' }));
     expect(s).toMatchObject({ sends: true, ready: true });
     expect(s.warnings).toContain('external-provider');

@@ -116,6 +116,7 @@ function updateMemberCount(queryClient: QueryClient, change: number) {
 }
 
 export function useDeleteWorkspaceMemberMutation() {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
 
   return useMutation<
@@ -128,7 +129,7 @@ export function useDeleteWorkspaceMemberMutation() {
   >({
     mutationFn: ({ userId }) => deleteWorkspaceMember({ userId }),
     onSuccess: (_data, { isDeactivated }) => {
-      notifications.show({ message: "Member deleted successfully" });
+      notifications.show({ message: t("Member deleted successfully") });
       if (!isDeactivated) updateMemberCount(queryClient, -1);
       return refreshWorkspaceMembers(queryClient);
     },
@@ -188,12 +189,13 @@ export function useActivateWorkspaceMemberMutation() {
 }
 
 export function useChangeMemberRoleMutation() {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
 
   return useMutation<any, Error, any>({
     mutationFn: (data) => changeMemberRole(data),
     onSuccess: (data, variables) => {
-      notifications.show({ message: "Member role updated successfully" });
+      notifications.show({ message: t("Member role updated successfully") });
       queryClient.refetchQueries({
         queryKey: ["workspaceMembers"],
       });
@@ -236,6 +238,7 @@ export function useCreateInvitationMutation() {
 }
 
 export function useResendInvitationMutation() {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
 
   return useMutation<
@@ -247,7 +250,7 @@ export function useResendInvitationMutation() {
   >({
     mutationFn: (data) => resendInvitation(data),
     onSuccess: (data, variables) => {
-      notifications.show({ message: "Invitation resent" });
+      notifications.show({ message: t("Invitation resent") });
       queryClient.invalidateQueries({
         queryKey: ["invitations"],
       });
@@ -260,6 +263,7 @@ export function useResendInvitationMutation() {
 }
 
 export function useRevokeInvitationMutation() {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
 
   return useMutation<
@@ -271,7 +275,7 @@ export function useRevokeInvitationMutation() {
   >({
     mutationFn: (data) => revokeInvitation(data),
     onSuccess: (data, variables) => {
-      notifications.show({ message: "Invitation revoked" });
+      notifications.show({ message: t("Invitation revoked") });
       queryClient.invalidateQueries({
         queryKey: ["invitations"],
       });

@@ -38,12 +38,12 @@ const tags: IBaseProperty = {
 const other: IBaseProperty = { ...tags, id: "m", name: "Zweite Auswahl" };
 const row = (cells: IBaseRow["cells"]): IBaseRow => ({ id: "r", cells, position: "a", createdAt: "", updatedAt: "", creatorId: null, lastUpdatedById: null });
 
-describe("Etiketten: Hilfen", () => {
-  it("die erste Mehrfachauswahl dient als Etiketten", () => {
+describe("labels: helpers", () => {
+  it("the first multi-select serves as labels", () => {
     expect(labelPropertyOf([text, tags, other])?.id).toBe("l");
     expect(labelPropertyOf([text])).toBeUndefined();
   });
-  it("gewählte Etiketten in Reihenfolge der Optionen; Unbekanntes und Falsches wird ignoriert", () => {
+  it("selected labels in option order; unknown and invalid values are ignored", () => {
     expect(labelsOf(tags, row({ l: ["o2", "o1", "weg"] })).map((o) => o.name)).toEqual(["Dringend", "Idee"]);
     expect(labelsOf(tags, row({ l: "o1" as any }))).toEqual([]);
     expect(labelsOf(tags, row({}))).toEqual([]);
@@ -63,19 +63,19 @@ describe("LabelsSection", () => {
     return { actions, onChange };
   };
 
-  it("zeigt gewählte Etiketten mit Namen (nicht nur Farbe)", () => {
+  it("shows selected labels with names (not only colour)", () => {
     show({ selected: [tags.typeOptions!.options![0] as any] });
     expect(screen.getByText("Dringend")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Choose card labels" }).textContent).toContain("Edit");
   });
 
-  it("ohne Etiketten-Eigenschaft legt der Knopf eine Mehrfachauswahl an", () => {
+  it("without a label property the button creates a multi-select", () => {
     const { actions } = show({ prop: undefined });
     fireEvent.click(screen.getByRole("button", { name: "Add card labels" }));
     expect(actions.addProperty).toHaveBeenCalledWith("Card labels", "multiSelect", { options: [] });
   });
 
-  it("im Lesemodus: nichts ohne Etiketten, sonst nur die Namen", () => {
+  it("read-only: nothing without labels, otherwise only the names", () => {
     const view = render(
       <MantineProvider>
         <LabelsSection prop={tags} selected={[]} editable={false} actions={{} as any} onChange={() => {}} />
@@ -88,7 +88,7 @@ describe("LabelsSection", () => {
     expect(screen.queryByRole("button", { name: "Choose card labels" })).toBeNull();
   });
 
-  it("Auswahl und Verwaltung", async () => {
+  it("selection and management", async () => {
     const { onChange } = show({});
     fireEvent.click(screen.getByRole("button", { name: "Choose card labels" }));
     fireEvent.click(await screen.findByText("picker"));
@@ -97,7 +97,7 @@ describe("LabelsSection", () => {
     expect(await screen.findByText("options-modal")).toBeTruthy();
   });
 
-  it("Doppelklick auf Etiketten hinzufuegen legt die Eigenschaft nur einmal an", async () => {
+  it("double-clicking labels to add creates the property only once", async () => {
     let finish!: () => void;
     const actions: any = { addProperty: vi.fn(() => new Promise<void>((r) => (finish = r))) };
     render(

@@ -8,11 +8,16 @@ import {
   PostgresQueryCompiler,
 } from 'kysely';
 import { addDays } from 'date-fns';
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { AuditEvent } from '../../../common/events/audit-events';
+import {
+  clearRoleCache,
+  setWorkspaceRoles,
+} from '../../../libredoc/roles/role-store';
 import { WorkspaceInvitationService } from './workspace-invitation.service';
 
 const WORKSPACE = { id: 'ws_1', hostname: 'acme' } as any;
+const ADMIN = { id: 'user_1', role: 'admin', name: 'Grace', workspaceId: 'ws_1' } as any;
 
 // answers selects on workspace_invitations with `invitation`, the invitation insert with `insertedRow`, everything else with no rows
 function buildService(
@@ -132,7 +137,7 @@ describe('WorkspaceInvitationService expiry', () => {
   it('issues a new token when copying the link of an expired invitation', async () => {
     const { service, queries, auditService } = buildService(expiredInvitation());
 
-    const link = await service.getInvitationLinkById('inv_1', WORKSPACE);
+    const link = await service.getInvitationLinkById('inv_1', WORKSPACE, ADMIN);
 
     const [update] = queries.filter((q) => q.sql.startsWith('update'));
     const newToken = update.parameters[0];
@@ -153,7 +158,7 @@ describe('WorkspaceInvitationService expiry', () => {
   it('leaves a live invitation untouched when copying its link', async () => {
     const { service, queries, auditService } = buildService(liveInvitation());
 
-    const link = await service.getInvitationLinkById('inv_1', WORKSPACE);
+    const link = await service.getInvitationLinkById('inv_1', WORKSPACE, ADMIN);
 
     expect(queries.filter((q) => q.sql.startsWith('update'))).toEqual([]);
     expect(link).toBe(
@@ -168,7 +173,7 @@ describe('WorkspaceInvitationService expiry', () => {
       .spyOn(service, 'sendInvitationMail')
       .mockResolvedValue(undefined);
 
-    await service.resendInvitation('inv_1', WORKSPACE);
+    await service.resendInvitation('inv_1', WORKSPACE, ADMIN);
 
     const [update] = queries.filter((q) => q.sql.startsWith('update'));
     expect(update.sql).toBe(
@@ -192,7 +197,7 @@ describe('WorkspaceInvitationService expiry', () => {
       .spyOn(service, 'sendInvitationMail')
       .mockResolvedValue(undefined);
 
-    await service.resendInvitation('inv_1', WORKSPACE);
+    await service.resendInvitation('inv_1', WORKSPACE, ADMIN);
 
     const [update] = queries.filter((q) => q.sql.startsWith('update'));
     const newToken = update.parameters[0];
@@ -266,7 +271,7 @@ describe('WorkspaceInvitationService expiry', () => {
       .spyOn(service, 'sendInvitationMail')
       .mockResolvedValue(undefined);
 
-    await service.resendInvitation('inv_1', WORKSPACE);
+    await service.resendInvitation('inv_1', WORKSPACE, ADMIN);
 
     expect(sendInvitationMail).toHaveBeenCalledWith(
       'inv_1',
@@ -342,7 +347,7 @@ describe('WorkspaceInvitationService expiry', () => {
       message: 'Welcome aboard',
     });
 
-    await service.revokeInvitation('inv_1', 'ws_1');
+    await service.revokeInvitation('inv_1', 'ws_1', ADMIN);
 
     expect(auditService.log).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -380,7 +385,6 @@ describe('WorkspaceInvitationService expiry', () => {
 
 describe('WorkspaceInvitationService seat limit', () => {
   const INVITE = { emails: ['ada@example.com'], role: 'member', groupIds: [] };
-  const ADMIN = { id: 'user_1', role: 'admin', name: 'Grace', workspaceId: 'ws_1' } as any;
   const ACCEPT = {
     invitationId: 'inv_1',
     token: 'invite-token',
@@ -449,7 +453,7 @@ describe('WorkspaceInvitationService seat limit', () => {
     workspaceSeatService.assertSeatsAvailable.mockRejectedValue(SEAT_ERROR);
 
     await expect(
-      service.getInvitationLinkById('inv_1', WORKSPACE),
+      service.getInvitationLinkById('inv_1', WORKSPACE, ADMIN),
     ).rejects.toThrow(SEAT_ERROR.message);
     expect(workspaceSeatService.assertSeatsAvailable).toHaveBeenCalledWith(
       'ws_1',
@@ -462,7 +466,7 @@ describe('WorkspaceInvitationService seat limit', () => {
       buildService(expiredInvitation());
     workspaceSeatService.assertSeatsAvailable.mockRejectedValue(SEAT_ERROR);
 
-    await expect(service.resendInvitation('inv_1', WORKSPACE)).rejects.toThrow(
+    await expect(service.resendInvitation('inv_1', WORKSPACE, ADMIN)).rejects.toThrow(
       SEAT_ERROR.message,
     );
     expect(workspaceSeatService.assertSeatsAvailable).toHaveBeenCalledWith(
@@ -475,8 +479,51 @@ describe('WorkspaceInvitationService seat limit', () => {
   it('resends a live invitation without a seat check', async () => {
     const { service, workspaceSeatService } = buildService(liveInvitation());
 
-    await service.resendInvitation('inv_1', WORKSPACE);
+    await service.resendInvitation('inv_1', WORKSPACE, ADMIN);
 
     expect(workspaceSeatService.assertSeatsAvailable).not.toHaveBeenCalled();
+  });
+});
+
+describe('WorkspaceInvitationService rank check', () => {
+  const HR = { id: 'user_2', role: 'hr', workspaceId: 'ws_1' } as any;
+  const role = (key: string, position: number, permissions: any[]) => ({
+    key,
+    name: key,
+    description: null,
+    position,
+    permissions,
+    isSystem: false,
+  });
+
+  beforeEach(() =>
+    setWorkspaceRoles('ws_1', [
+      role('owner', 0, ['settings', 'members']),
+      role('admin', 10, ['settings', 'members']),
+      role('hr', 20, ['members']),
+      role('member', 30, []),
+    ]),
+  );
+  afterEach(() => clearRoleCache());
+
+  it.each(['link', 'resend', 'revoke'])(
+    'refuses %s for an invitation to a higher role',
+    async (action) => {
+      const { service, queries, mailService } = buildService({ ...liveInvitation(), role: 'admin' });
+      const run = {
+        link: () => service.getInvitationLinkById('inv_1', WORKSPACE, HR),
+        resend: () => service.resendInvitation('inv_1', WORKSPACE, HR),
+        revoke: () => service.revokeInvitation('inv_1', 'ws_1', HR),
+      }[action];
+
+      await expect(run()).rejects.toThrow(ForbiddenException);
+      expect(queries.every((q) => q.sql.startsWith('select'))).toBe(true);
+      expect(mailService.sendToQueue).not.toHaveBeenCalled();
+    },
+  );
+
+  it('still allows the link for an invitation to a lower role', async () => {
+    const { service } = buildService(liveInvitation());
+    await expect(service.getInvitationLinkById('inv_1', WORKSPACE, HR)).resolves.toContain('invite-token');
   });
 });

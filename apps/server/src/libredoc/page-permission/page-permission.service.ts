@@ -25,6 +25,7 @@ import {
   PageAccessLevel,
   PagePermissionRole,
 } from '../../common/helpers/types/permission';
+import { CollabAccessService } from '../../collaboration/services/collab-access.service';
 import { CacheKey } from '../../common/helpers/cache-keys';
 import { WS_SPACE_RESTRICTION_CACHE_PREFIX } from '../../ws/ws.utils';
 import {
@@ -54,6 +55,7 @@ export class PagePermissionService {
     private readonly spaceAbility: SpaceAbilityFactory,
     @Inject(CACHE_MANAGER) private readonly cacheManager: Cache,
     @Inject(AUDIT_SERVICE) private readonly auditService: IAuditService,
+    private readonly collabAccess: CollabAccessService,
   ) {}
 
   private audit(
@@ -211,6 +213,9 @@ export class PagePermissionService {
           trx,
         );
         if (existing) {
+          if (existing.role === PagePermissionRole.WRITER && dto.role !== PagePermissionRole.WRITER) {
+            await this.assertNotLastWriter(access.id, trx);
+          }
           await this.pagePermissionRepo.updatePagePermissionRole(
             access.id,
             dto.role,
@@ -232,6 +237,9 @@ export class PagePermissionService {
             trx,
           );
         if (existing) {
+          if (existing.role === PagePermissionRole.WRITER && dto.role !== PagePermissionRole.WRITER) {
+            await this.assertNotLastWriter(access.id, trx);
+          }
           await this.pagePermissionRepo.updatePagePermissionRole(
             access.id,
             dto.role,
@@ -531,6 +539,7 @@ export class PagePermissionService {
     await Promise.all(
       keys.map((key) => this.cacheManager.del(key).catch(() => undefined)),
     );
+    await this.collabAccess.recheckAccess({ pageIds: [page.id] });
   }
 
   private async descendantIds(pageId: string): Promise<string[]> {

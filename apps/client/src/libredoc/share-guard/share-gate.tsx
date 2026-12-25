@@ -1,4 +1,3 @@
-// LibreDoc (AGPL-3.0).
 import { useState } from "react";
 import { Alert, Button, Center, Group, PasswordInput, Stack, Text, Title } from "@mantine/core";
 import { IconClockOff, IconLock } from "@tabler/icons-react";

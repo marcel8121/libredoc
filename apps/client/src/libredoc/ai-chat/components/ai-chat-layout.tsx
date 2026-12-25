@@ -1,4 +1,3 @@
-// LibreDoc (AGPL-3.0).
 import { useEffect, useRef } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { useChatInfoQuery } from "../queries/ai-chat-query";

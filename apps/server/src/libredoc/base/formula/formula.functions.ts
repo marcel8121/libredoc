@@ -66,8 +66,20 @@ function finite(n: number): Value {
   return Number.isFinite(n) ? tidy(n) : err('TYPE', 'The result is not a finite number');
 }
 
+function shift(n: number, places: number): number {
+  const [digits, exponent = '0'] = String(n).split('e');
+  return Number(`${digits}e${Number(exponent) + places}`);
+}
+
+/** Halves are rounded away from zero, as in a spreadsheet. */
 function roundTo(n: number, places: number): number {
-  return Number(Math.round(Number(`${n}e${places}`)) + `e-${places}`);
+  const size = shift(Math.round(shift(Math.abs(n), places)), -places);
+  return n < 0 && size !== 0 ? -size : size;
+}
+
+/** Wall-clock time of the server (variable TZ), because typed dates carry no time zone either. */
+export function localIso(d: Date): string {
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString();
 }
 
 const FUNCTIONS: Record<string, Fn> = {
@@ -149,8 +161,8 @@ const FUNCTIONS: Record<string, Fn> = {
   upper: { min: 1, max: 1, run: ([v]) => (v === null ? null : toStr(v).toUpperCase()) },
   trim: { min: 1, max: 1, run: ([v]) => (v === null ? null : toStr(v).trim()) },
 
-  now: { min: 0, max: 0, volatile: 'now', run: (_a, ctx) => ({ k: 'datetime', v: ctx.now.toISOString().slice(0, 16) }) },
-  today: { min: 0, max: 0, volatile: 'today', run: (_a, ctx) => ({ k: 'date', v: ctx.now.toISOString().slice(0, 10) }) },
+  now: { min: 0, max: 0, volatile: 'now', run: (_a, ctx) => ({ k: 'datetime', v: localIso(ctx.now).slice(0, 16) }) },
+  today: { min: 0, max: 0, volatile: 'today', run: (_a, ctx) => ({ k: 'date', v: localIso(ctx.now).slice(0, 10) }) },
   dateadd: {
     min: 3, max: 3,
     run: ([d, amount, u]) => {

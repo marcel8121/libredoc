@@ -1,4 +1,3 @@
-// LibreDoc (AGPL-3.0). Derived from LT4-Docs (https://github.com/Lolotron4/LT4-Docs_a_Docmost-Fork, AGPL-3.0).
 import {
   Body,
   Controller,
@@ -28,6 +27,7 @@ import {
   LdapLoginDto,
   LdapProviderIdDto,
   LdapTestDto,
+  TestLdapConfigDto,
   UpdateLdapProviderDto,
 } from './ldap.dto';
 
@@ -109,5 +109,17 @@ export class LdapController {
     @Body() dto: LdapTestDto,
   ) {
     return this.ldap.test(user, workspace, dto.id, dto.username);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @RequireSessionAuth()
+  @HttpCode(HttpStatus.OK)
+  @Post('providers/test-config')
+  testConfig(
+    @AuthUser() user: User,
+    @AuthWorkspace() workspace: Workspace,
+    @Body() dto: TestLdapConfigDto,
+  ) {
+    return this.ldap.testConfig(user, workspace, dto);
   }
 }

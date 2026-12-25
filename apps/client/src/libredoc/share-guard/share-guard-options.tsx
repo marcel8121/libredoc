@@ -1,4 +1,3 @@
-// LibreDoc (AGPL-3.0).
 import { useEffect, useState } from "react";
 import { Button, Group, PasswordInput, Stack, Text, TextInput } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
@@ -68,6 +67,8 @@ export default function ShareGuardOptions({
     }
   };
 
+  const savePassword = () => run({ password }, "Password saved");
+
   return (
     <Stack gap="xs" mt="sm">
       <TextInput
@@ -123,6 +124,9 @@ export default function ShareGuardOptions({
         disabled={readOnly || busy}
         autoComplete="new-password"
         onChange={(e) => setPassword(e.currentTarget.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && password.length >= PASSWORD_MIN_LENGTH) savePassword();
+        }}
       />
       <Group gap="xs">
         {password.length > 0 && (
@@ -130,7 +134,7 @@ export default function ShareGuardOptions({
             size="compact-xs"
             loading={busy}
             disabled={readOnly || passwordTooShort}
-            onClick={() => run({ password }, "Password saved")}
+            onClick={savePassword}
           >
             {data.hasPassword ? t("Change password") : t("Set password")}
           </Button>

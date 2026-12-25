@@ -11,7 +11,7 @@ import { AuthLayout } from "./auth-layout.tsx";
 
 const formSchema = z.object({
   email: z
-    .email()
+    .email({ message: "Invalid email address" })
     .min(1, { message: "Email is required" }),
 });
 type FormValues = z.infer<typeof formSchema>;
@@ -52,6 +52,7 @@ export function ForgotPasswordForm() {
               placeholder="email@example.com"
               variant="filled"
               {...form.getInputProps("email")}
+              error={form.errors.email && t(String(form.errors.email))}
             />
           )}
 

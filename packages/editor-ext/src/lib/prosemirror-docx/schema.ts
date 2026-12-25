@@ -51,6 +51,15 @@ function toDocxColor(input?: string): string | undefined {
   return undefined;
 }
 
+const headingLevels = [
+  HeadingLevel.HEADING_1,
+  HeadingLevel.HEADING_2,
+  HeadingLevel.HEADING_3,
+  HeadingLevel.HEADING_4,
+  HeadingLevel.HEADING_5,
+  HeadingLevel.HEADING_6,
+];
+
 // Images and diagrams embed via the image resolver, at the node's width and alignment.
 const renderImage: NodeSerializerAsync[string] = async (state, node) => {
   const src = node.attrs?.src || node.attrs?.attachmentId;
@@ -180,14 +189,7 @@ export const defaultAsyncNodes: NodeSerializerAsync = {
   },
   async heading(state, node) {
     await state.renderInline(node);
-    const heading = [
-      HeadingLevel.HEADING_1,
-      HeadingLevel.HEADING_2,
-      HeadingLevel.HEADING_3,
-      HeadingLevel.HEADING_4,
-      HeadingLevel.HEADING_5,
-      HeadingLevel.HEADING_6,
-    ][(node.attrs.level ?? 1) - 1];
+    const heading = headingLevels[(node.attrs.level ?? 1) - 1];
     state.closeBlock(node, { heading });
   },
   async blockquote(state, node) {
@@ -259,7 +261,8 @@ export const defaultAsyncNodes: NodeSerializerAsync = {
   },
   async detailsSummary(state, node) {
     await state.renderInline(node);
-    state.closeBlock(node, { style: 'DetailsSummary' });
+    const heading = headingLevels[node.attrs.level - 1];
+    state.closeBlock(node, heading ? { heading } : { style: 'DetailsSummary' });
   },
   async detailsContent(state, node) {
     await state.renderContent(node, { style: 'DetailsContent' });

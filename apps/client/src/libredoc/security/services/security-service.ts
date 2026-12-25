@@ -1,4 +1,3 @@
 // LibreDoc (AGPL-3.0).
-export async function getSsoProviders(..._args: any[]): Promise<any> {
-  return null;
-}
+// The settings menu preloads this list into the cache entry the security page reads.
+export { listSsoProviders as getSsoProviders } from "@/libredoc/sso/sso-service";

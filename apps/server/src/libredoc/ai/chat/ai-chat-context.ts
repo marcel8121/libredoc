@@ -116,6 +116,8 @@ export type HistoryMessage = { role: 'user' | 'assistant'; content: string };
 export function trimHistory(history: HistoryMessage[]): HistoryMessage[] {
   return history
     .filter((m) => (m.role === 'user' || m.role === 'assistant') && m.content?.trim())
+    // Some models refuse two questions in a row; an unanswered one is dropped
+    .filter((m, i, all) => m.role !== 'user' || all[i + 1]?.role === 'assistant')
     .slice(-CHAT_HISTORY_MESSAGES)
     .map((m) => ({ role: m.role, content: m.content.slice(0, CHAT_HISTORY_CHARS) }));
 }

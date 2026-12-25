@@ -1,5 +1,5 @@
-# LibreDoc: Test "Docmost -> LibreDoc auf derselben Datenbank" (siehe dev/migration-test/README.md).
-# Eigenes Projekt (libredocmig), beruehrt den normalen Teststack nicht. Ports: Docmost 3100, LibreDoc 3101.
+# LibreDoc: test "Docmost -> LibreDoc on the same database" (see dev/migration-test/README.md).
+# Own project (libredocmig), does not touch the normal test stack. Ports: Docmost 3100, LibreDoc 3101.
 name: libredocmig
 
 x-env: &env
@@ -28,7 +28,7 @@ services:
     volumes:
       - mig_redis:/data
 
-  # Schritt 1: das echte Docmost (Version laesst sich ueber DOCMOST_VERSION aendern)
+  # step 1: the real Docmost (version can be changed via DOCMOST_VERSION)
   docmost:
     profiles: ["docmost"]
     image: docmost/docmost:${DOCMOST_VERSION:-0.98.1}
@@ -36,11 +36,11 @@ services:
       db: { condition: service_healthy }
       redis: { condition: service_started }
     environment: *env
-    ports: ["3100:3000"]
+    ports: ["127.0.0.1:3100:3000"]
     volumes:
       - mig_storage:/app/data/storage
 
-  # Schritt 2: LibreDoc auf derselben Datenbank und demselben Speicher
+  # step 2: LibreDoc on the same database and storage
   libredoc:
     profiles: ["libredoc"]
     image: libredoc:dev
@@ -50,7 +50,7 @@ services:
     environment:
       <<: *env
       APP_URL: http://localhost:3101
-    ports: ["3101:3000"]
+    ports: ["127.0.0.1:3101:3000"]
     volumes:
       - mig_storage:/app/data/storage
 

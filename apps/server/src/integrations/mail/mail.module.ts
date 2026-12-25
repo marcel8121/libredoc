@@ -1,8 +1,7 @@
 import { DynamicModule, Global, Module } from '@nestjs/common';
-import {
-  mailDriverConfigProvider,
-  mailDriverProvider,
-} from './providers/mail.provider';
+import { mailDriverConfigProvider } from './providers/mail.provider';
+import { libredocMailProviders } from '../../libredoc/mail/mail.providers'; // LibreDoc
+import { MailConfigService } from '../../libredoc/mail/mail-config.service'; // LibreDoc
 import { MailModuleOptions } from './interfaces';
 import { MailService } from './mail.service';
 import { EmailProcessor } from './processors/email.processor';
@@ -16,8 +15,8 @@ export class MailModule {
     return {
       module: MailModule,
       imports: options.imports || [],
-      providers: [mailDriverConfigProvider, mailDriverProvider, MailService],
-      exports: [MailService],
+      providers: [mailDriverConfigProvider, ...libredocMailProviders, MailService], // LibreDoc
+      exports: [MailService, MailConfigService], // LibreDoc
     };
   }
 }

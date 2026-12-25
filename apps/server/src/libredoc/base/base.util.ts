@@ -1,4 +1,5 @@
 // LibreDoc (AGPL-3.0). Derived from LT4-Docs (https://github.com/Lolotron4/LT4-Docs_a_Docmost-Fork, AGPL-3.0).
+import { numberParserFor } from './loose-number';
 import { randomBytes } from 'node:crypto';
 
 export const PROPERTY_TYPES = [
@@ -301,6 +302,7 @@ export function convertCells(
     return opt.id;
   };
 
+  const toNumber = numberParserFor(values.filter((v): v is string => typeof v === 'string'));
   const out = values.map((value) => {
     if (value === undefined || value === null) return undefined;
     if (from.type === to.type) return value;
@@ -315,11 +317,12 @@ export function convertCells(
       case 'longText':
       case 'url':
       case 'email':
+        if (from.type === 'date' && (value as any)?.end) return `${text} – ${(value as any).end}`;
         return text || undefined;
       case 'number': {
         if (from.type === 'checkbox') return value === true ? 1 : undefined;
-        const n = Number(text.replace(',', '.'));
-        return text && Number.isFinite(n) ? n : undefined;
+        const n = toNumber(text) ?? (/^[+-]?\d+(\.\d+)?(e[+-]?\d+)?$/i.test(text) ? Number(text) : NaN);
+        return Number.isFinite(n) ? n : undefined;
       }
       case 'checkbox':
         if (from.type === 'number') return value !== 0 ? true : undefined;
@@ -332,8 +335,12 @@ export function convertCells(
         return ids.length ? [...new Set(ids)] : undefined;
       }
       case 'date': {
-        const start = (to.typeOptions as any)?.includeTime ? parseDateTime(text) : parseDate(text);
-        return start ? { start } : undefined;
+        const parse = (to.typeOptions as any)?.includeTime ? parseDateTime : parseDate;
+        const [first, last] = text.split(' – ');
+        const start = parse(first);
+        const end = last ? parse(last) : null;
+        if (!start || (last && !end)) return undefined;
+        return end ? { start, end } : { start };
       }
     }
     return undefined;
@@ -387,6 +394,16 @@ export function sanitizeViewConfig(input: unknown): Record<string, unknown> {
     out.hiddenGroups = c.hiddenGroups.map((v: unknown) => str(v)).filter(Boolean).slice(0, 200);
   }
   return out;
+}
+
+export function keepUnknownOptions(
+  current: unknown,
+  wanted: Record<string, unknown>,
+  knownIds: string[] | undefined,
+): Record<string, unknown> {
+  if (!knownIds || !Array.isArray(wanted.options)) return wanted;
+  const seen = new Set([...knownIds, ...wanted.options.map((o: any) => o?.id)]);
+  return { ...wanted, options: [...wanted.options, ...getOptions(current).filter((o) => !seen.has(o.id))] };
 }
 
 export type OptionOp =

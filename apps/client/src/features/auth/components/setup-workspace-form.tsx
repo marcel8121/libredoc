@@ -81,6 +81,7 @@ export function SetupWorkspaceForm() {
               variant="filled"
               mt="md"
               {...form.getInputProps("name")}
+              error={form.errors.name && t(String(form.errors.name))}
             />
 
             <TextInput
@@ -91,6 +92,7 @@ export function SetupWorkspaceForm() {
               variant="filled"
               mt="md"
               {...form.getInputProps("email")}
+              error={form.errors.email && t(String(form.errors.email))}
             />
 
             <PasswordInput
@@ -104,6 +106,7 @@ export function SetupWorkspaceForm() {
                 tabIndex: 0,
               }}
               {...form.getInputProps("password")}
+              error={form.errors.password && t(String(form.errors.password))}
             />
             <Button type="submit" fullWidth mt="xl" loading={isLoading}>
               {t("Create workspace")}

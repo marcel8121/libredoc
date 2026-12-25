@@ -11,8 +11,8 @@ import {
 let n = 0;
 const newId = () => 'i' + ++n;
 
-describe('Checklisten: Hilfen', () => {
-  it('bereinigt Titel und Punkte (Leerraum, Steuer- und Richtungszeichen, Länge)', () => {
+describe('checklists: helpers', () => {
+  it('cleans titles and items (whitespace, control and direction characters, length)', () => {
     expect(cleanChecklistTitle('  Vor \u202E der\n Reise  ')).toBe('Vor der Reise');
     expect(cleanChecklistTitle('   ', 'Checklist')).toBe('Checklist');
     expect(cleanChecklistTitle('x'.repeat(500))).toHaveLength(200);
@@ -21,7 +21,7 @@ describe('Checklisten: Hilfen', () => {
     expect(cleanItemText(5)).toBe('');
   });
 
-  it('liest gespeicherte Punkte nur, wenn sie gültig sind', () => {
+  it('reads stored items only if they are valid', () => {
     expect(readItems(null)).toEqual([]);
     expect(readItems('x')).toEqual([]);
     expect(readItems([{ id: 'a', text: 'Eins', done: true }, { id: 5 }, null, { id: 'b', text: 'Zwei' }])).toEqual([
@@ -31,7 +31,7 @@ describe('Checklisten: Hilfen', () => {
     expect(readItems(Array.from({ length: 500 }, (_, i) => ({ id: 'i' + i, text: 't' })))).toHaveLength(MAX_CHECKLIST_ITEMS);
   });
 
-  it('fügt Punkte hinzu, ändert, haken ab und entfernt sie', () => {
+  it('adds, changes, ticks and removes items', () => {
     let items = applyChecklistChange([], { addItem: { text: '  Eins ' } }, newId).items;
     items = applyChecklistChange(items, { addItem: { text: 'Zwei' } }, newId).items;
     expect(items.map((i) => i.text)).toEqual(['Eins', 'Zwei']);
@@ -47,7 +47,7 @@ describe('Checklisten: Hilfen', () => {
     expect(items.map((i) => i.id)).toEqual([b.id]);
   });
 
-  it('meldet Fehler statt still zu schlucken, und verändert dabei nichts', () => {
+  it('reports errors instead of swallowing them silently, and changes nothing', () => {
     const start = [{ id: 'a', text: 'Eins', done: false }];
     expect(applyChecklistChange(start, { addItem: { text: '  \u0000 ' } }, newId).error).toBe('The item is empty');
     expect(applyChecklistChange(start, { updateItem: { id: 'x', done: true } }, newId).error).toBe('Item not found');
@@ -58,13 +58,12 @@ describe('Checklisten: Hilfen', () => {
     expect(start).toEqual([{ id: 'a', text: 'Eins', done: false }]);
   });
 
-  it('der Eingabe wird nicht vertraut: der Haken ist nur bei echtem true gesetzt', () => {
+  it('input is not trusted: the tick is set only for a real true', () => {
     const r = applyChecklistChange([{ id: 'a', text: 'x', done: false }], { updateItem: { id: 'a', done: 'true' as any } }, newId);
     expect(r.items[0].done).toBe(false);
   });
 });
 
-/* ---- Dienst mit Attrappen */
 jest.mock('@docmost/db/utils', () => ({ executeTx: async (db: any, fn: any) => fn(db) }));
 import { BaseChecklistService } from './checklist.service';
 
@@ -108,12 +107,12 @@ function build(dbResults: any[], cards: Record<string, any> = {}) {
 const stored = (items: any[]) => ({ id: 'l1', rowId: ROW, title: 'Liste', items, createdAt: 'x', updatedAt: 'x' });
 
 describe('BaseChecklistService', () => {
-  it('Lesen braucht das Leserecht', async () => {
+  it('reading needs read rights', async () => {
     const { service } = build([], { readableRow: jest.fn().mockRejectedValue(new ForbiddenException()) });
     await expect(service.list(user, 'w1', 'p1', ROW)).rejects.toBeInstanceOf(ForbiddenException);
   });
 
-  it('Anlegen, Ändern und Löschen brauchen das Bearbeitungsrecht, vor jeder Änderung', async () => {
+  it('creating, changing and deleting need edit rights, checked before each change', async () => {
     const deny = { editableRow: jest.fn().mockRejectedValue(new ForbiddenException()) };
     const a = build([], deny);
     await expect(a.service.create(user, 'w1', 'p1', ROW, 'x')).rejects.toBeInstanceOf(ForbiddenException);
@@ -126,14 +125,14 @@ describe('BaseChecklistService', () => {
     expect(c.calls.some((x) => x.fn === 'deleteFrom')).toBe(false);
   });
 
-  it('eine Checkliste einer anderen Datenbank ist nicht auffindbar', async () => {
+  it('a checklist from another database cannot be found', async () => {
     const { service } = build([undefined]);
     await expect(service.update(user, 'w1', 'p1', 'l1', { title: 'x' })).rejects.toBeInstanceOf(NotFoundException);
     const r = build([undefined]);
     await expect(r.service.remove(user, 'w1', 'p1', 'l1')).rejects.toBeInstanceOf(NotFoundException);
   });
 
-  it('Grenze: höchstens 20 Checklisten je Karte', async () => {
+  it('limit: at most 20 checklists per card', async () => {
     const { service, calls } = build([{ id: ROW }, { n: '20' }]);
     await expect(service.create(user, 'w1', 'p1', ROW, 'x')).rejects.toBeInstanceOf(BadRequestException);
     expect(calls.some((c) => c.fn === 'forUpdate')).toBe(true);
@@ -142,17 +141,16 @@ describe('BaseChecklistService', () => {
     expect(perPage.calls.some((c) => c.fn === 'insertInto')).toBe(false);
   });
 
-  it('ein neuer Titel wird bereinigt, leer ergibt den Standardtitel', async () => {
+  it('a new title is cleaned, empty gives the default title', async () => {
     const { service, calls } = build([{ id: ROW }, { n: '0' }, { n: '0' }, stored([])]);
     await service.create(user, 'w1', 'p1', ROW, '  \u0000 ');
     expect(calls.find((c) => c.fn === 'values')!.args[0]).toMatchObject({ title: 'Checklist', creatorId: 'u1', rowId: ROW, workspaceId: 'w1' });
   });
 
-  it('Ändern speichert die neuen Punkte; ein Fehler (z. B. leerer Punkt) wird 400 und speichert nichts', async () => {
+  it('changing saves the new items; an error (e.g. empty item) returns 400 and saves nothing', async () => {
     const ok = build([{ rowId: ROW }, stored([{ id: 'a', text: 'Eins', done: false }]), stored([])]);
     await ok.service.update(user, 'w1', 'p1', 'l1', { updateItem: { id: 'a', done: true } });
     const set = ok.calls.find((c) => c.fn === 'set')!.args[0];
-    // Gespeichert wird als Text mit ::text::jsonb (sonst entsteht eine JSON-Zeichenkette statt einer Liste)
     const node = (set.items as any).toOperationNode();
     expect(JSON.parse(node.parameters[0].value)).toEqual([{ id: 'a', text: 'Eins', done: true }]);
     expect(node.sqlFragments.join('?')).toContain('::text::jsonb');
@@ -163,7 +161,7 @@ describe('BaseChecklistService', () => {
     expect(bad.calls.some((c) => c.fn === 'updateTable')).toBe(false);
   });
 
-  it('ohne Leserecht kein Hinweis, ob es die Checkliste gibt (Recht vor Nachschlagen)', async () => {
+  it('without read rights no hint whether the checklist exists (rights before lookup)', async () => {
     const deny = { assertReadable: jest.fn().mockRejectedValue(new ForbiddenException()) };
     const a = build([{ rowId: ROW }], deny);
     await expect(a.service.update(user, 'w1', 'p1', 'l1', { title: 'x' })).rejects.toBeInstanceOf(ForbiddenException);

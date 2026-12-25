@@ -1,4 +1,3 @@
-// LibreDoc (AGPL-3.0).
 import { Type } from 'class-transformer';
 import { IsBoolean, IsNotEmpty, IsOptional, IsString, IsUUID, MaxLength, ValidateNested } from 'class-validator';
 import { MAX_CHECKLIST_TITLE, MAX_COMMENT_CHARS, MAX_ITEM_CHARS } from './card.util';

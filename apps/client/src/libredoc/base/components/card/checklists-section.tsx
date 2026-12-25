@@ -1,4 +1,3 @@
-// LibreDoc (AGPL-3.0).
 import { useEffect, useState } from "react";
 import { ActionIcon, Button, Checkbox, Group, Progress, Stack, Text, TextInput } from "@mantine/core";
 import { modals } from "@mantine/modals";

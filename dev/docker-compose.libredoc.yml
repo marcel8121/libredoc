@@ -1,7 +1,6 @@
-# LibreDoc: Test-/Entwicklungsstack. Startet mit `docker compose -f dev/docker-compose.libredoc.yml up --build`
-# und ist danach unter http://localhost:3000 erreichbar. Alle Werte lassen sich per
-# Umgebungsvariable oder .env ueberschreiben. Die Standardwerte sind NUR fuer lokale Tests.
-# Fuer den Betrieb: eigenes APP_SECRET (mind. 32 Zeichen) und DB-Passwort setzen.
+# LibreDoc: test and development stack. Start with `docker compose -f dev/docker-compose.libredoc.yml up --build`;
+# it is then reachable at http://localhost:3000. Every value can be overridden by an environment variable or .env.
+# The defaults are for local tests ONLY. In production set your own APP_SECRET (at least 32 characters) and DB password.
 name: libredoc
 
 services:
@@ -20,9 +19,9 @@ services:
       APP_SECRET: ${APP_SECRET:-libredoc-dev-only-secret-change-me-0123456789}
       DATABASE_URL: postgresql://libredoc:${DB_PASSWORD:-libredoc-dev}@db:5432/libredoc
       REDIS_URL: redis://redis:6379
-      # Nur fuer Tests mit dem http-OIDC-Testserver; im Betrieb NICHT setzen (Aussteller muss https sein)
+      # Tests with the http OIDC test server only; do NOT set in production (issuer must be https)
       OIDC_ALLOW_INSECURE_HTTP: ${OIDC_ALLOW_INSECURE_HTTP:-false}
-      # KI-Schreibassistent (B4): standardmaessig aus. Beispiel fuer Tests: dev/smoke/README.md (ai_smoke.py)
+      # AI writing assistant: off by default. Test example: dev/smoke/README.md (ai_smoke.py)
       AI_DRIVER: ${AI_DRIVER:-}
       AI_COMPLETION_MODEL: ${AI_COMPLETION_MODEL:-}
       OPENAI_API_URL: ${OPENAI_API_URL:-}
@@ -30,7 +29,7 @@ services:
       AI_ALLOW_EXTERNAL: ${AI_ALLOW_EXTERNAL:-}
       AI_DISABLE_THINKING: ${AI_DISABLE_THINKING:-}
       ALLOWED_PRIVATE_NETWORKS: ${ALLOWED_PRIVATE_NETWORKS:-}
-      # E-Mail-Versand: Standard "log" = es wird nichts versendet. Betrieb: docs/custom/operations.md
+      # Mail delivery: default "log" sends nothing.
       MAIL_DRIVER: ${MAIL_DRIVER:-log}
       MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-}
       MAIL_FROM_NAME: ${MAIL_FROM_NAME:-LibreDoc}
@@ -41,10 +40,10 @@ services:
       SMTP_IGNORETLS: ${SMTP_IGNORETLS:-false}
       SMTP_USERNAME: ${SMTP_USERNAME:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
-      # nur fuer Tests: erster Formel-Auffrischlauf nach dem Start (ms); leer = Standard
+      # tests only: first formula refresh run after start (ms); empty = default
       LIBREDOC_FORMULA_REFRESH_FIRST_RUN_MS: ${LIBREDOC_FORMULA_REFRESH_FIRST_RUN_MS:-}
     ports:
-      - "${PORT:-3000}:3000"
+      - "127.0.0.1:${PORT:-3000}:3000"
     restart: unless-stopped
     volumes:
       - storage:/app/data/storage
@@ -71,9 +70,9 @@ services:
     volumes:
       - redis_data:/data
 
-  # Werkzeug-Container zum Bauen und Testen ohne lokale Node-Installation, Aufruf ueber dev/tools.sh,
-  # z. B. `dev/tools.sh pnpm install --frozen-lockfile`. Laeuft mit deiner Benutzer-ID (HOST_UID/HOST_GID),
-  # damit keine root-Dateien im Arbeitsverzeichnis entstehen.
+  # Tools container for building and testing without a local Node installation, called via dev/tools.sh,
+  # e.g. `dev/tools.sh pnpm install --frozen-lockfile`. Runs as your user ID (HOST_UID/HOST_GID),
+  # so no root-owned files end up in the working directory.
   tools:
     profiles: ["tools"]
     build:
@@ -82,7 +81,7 @@ services:
     image: libredoc-tools:dev
     user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
     working_dir: /app
-    # Speichergrenze, damit grosse Test-Laeufe den Rechner nicht zum Absturz bringen
+    # memory limit, so that large test runs cannot crash the machine
     mem_limit: 8g
     environment:
       NX_DAEMON: "false"
@@ -97,7 +96,7 @@ services:
       - db
       - redis
 
-  # Nur fuer Tests (Profil "test"): kleiner OpenLDAP-Server zum Pruefen von LDAP-Anmeldung und Gruppenabgleich.
+  # Tests only (profile "test"): small OpenLDAP server for checking LDAP sign-in and group matching.
   #   dev/make-ldap-certs.sh && docker compose -f dev/docker-compose.libredoc.yml --profile test up -d ldap-test
   ldap-test:
     profiles: ["test"]
@@ -113,10 +112,10 @@ services:
       LDAP_TLS_DH_PARAM_FILENAME: dhparam.pem
     hostname: ldap-test
     volumes:
-      # erzeugt mit dev/make-ldap-certs.sh (die Zertifikate im Image sind abgelaufen)
+      # created with dev/make-ldap-certs.sh (the certificates in the image have expired)
       - ./ldap-certs:/container/service/slapd/assets/certs
 
-  # Nur fuer Tests (Profil "test"): minimaler OpenID-Connect-Anbieter (dev/smoke/mock-oidc.mjs).
+  # Tests only (profile "test"): minimal OpenID Connect provider (dev/smoke/mock-oidc.mjs).
   oidc-test:
     profiles: ["test"]
     image: node:26-slim
@@ -129,7 +128,7 @@ services:
     ports:
       - "127.0.0.1:9000:9000"
 
-  # Nur fuer Tests (Profil "test"): minimaler OpenAI-kompatibler KI-Dienst (dev/smoke/mock-openai.mjs).
+  # Tests only (profile "test"): minimal OpenAI-compatible AI service (dev/smoke/mock-openai.mjs).
   ai-test:
     profiles: ["test"]
     image: node:26-slim
@@ -140,7 +139,7 @@ services:
     ports:
       - "127.0.0.1:9100:9100"
 
-  # Nur fuer Tests (Profil "test"): minimaler SMTP-Empfaenger ohne TLS (dev/smoke/mock-smtp.mjs), Liste der Mails unter :9200/mails.
+  # Tests only (profile "test"): minimal SMTP receiver without TLS (dev/smoke/mock-smtp.mjs); list of mails at :9200/mails.
   mail-test:
     profiles: ["test"]
     image: node:26-slim

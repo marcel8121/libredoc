@@ -256,18 +256,10 @@ export class EnvironmentService {
     return isStandalone === 'true';
   }
 
-  isDisableVersionCheck(): boolean {
-    const enable = this.getConfigValue(
-      'ENABLE_VERSION_CHECK',
-      'false',
-    ).toLowerCase();
-    return enable !== 'true';
-  }
-
   isDisableLinkPreviews(): boolean {
     const disable = this.getConfigValue(
       'DISABLE_LINK_PREVIEWS',
-      'false',
+      'true',
     ).toLowerCase();
     return disable === 'true';
   }
@@ -405,17 +397,6 @@ export class EnvironmentService {
 
   getSlackSigningSecret(): string | undefined {
     return this.getConfigValue('INTEGRATION_SLACK_SIGNING_SECRET');
-  }
-
-  getLibredocSourceUrl(): string {
-    const fallback = 'https://github.com/marcel8121/libredoc';
-    const raw = this.getConfigValue('LIBREDOC_SOURCE_URL', fallback).trim();
-    try {
-      const u = new URL(raw);
-      return u.protocol === 'https:' || u.protocol === 'http:' ? u.toString() : fallback;
-    } catch {
-      return fallback;
-    }
   }
 
   getAllowedPrivateNetworks(): string {

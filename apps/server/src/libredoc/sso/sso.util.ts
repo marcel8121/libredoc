@@ -56,6 +56,8 @@ export function safeRedirect(path?: string | null): string {
   if (!path.startsWith('/') || path.startsWith('//') || path.includes('\\')) {
     return '/home';
   }
+  // URL parsers drop tabs and line breaks, so "/<tab>/host" would lead to another site
+  if (/[\u0000-\u001f\u007f]/.test(path)) return '/home';
   return path.slice(0, 1000);
 }
 

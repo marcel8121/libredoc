@@ -9,17 +9,17 @@ const errors = async (groups: Record<string, unknown>) =>
   (await validate(plainToInstance(GroupSettingsDto, groups))).flatMap((e) => Object.values(e.constraints ?? {}));
 
 describe('GroupSettingsDto: Gruppenfilter', () => {
-  it('ein leerer oder fehlender Filter ist erlaubt (Standardfilter bzw. SSO ohne Filter)', async () => {
+  it('an empty or missing filter is allowed (default filter or SSO without filter)', async () => {
     expect(await errors({ filter: '' })).toEqual([]);
     expect(await errors({ filter: '   ' })).toEqual([]);
     expect(await errors({})).toEqual([]);
   });
-  it('ein gesetzter Filter braucht {{dn}} oder {{username}}', async () => {
+  it('a set filter needs {{dn}} or {{username}}', async () => {
     expect(await errors({ filter: '(member={{dn}})' })).toEqual([]);
     expect(await errors({ filter: '(memberUid={{username}})' })).toEqual([]);
     expect(await errors({ filter: '(objectClass=group)' })).toEqual(['The group filter must contain {{dn}} or {{username}}']);
   });
-  it('ein Anbieter mit leeren Gruppeneinstellungen (so sendet es das SSO-Formular) ist gültig', async () => {
+  it('a provider with empty group settings (as the SSO form sends them) is valid', async () => {
     const dto = plainToInstance(CreateSsoProviderDto, {
       name: 'Example SSO', issuer: 'https://sso.example.org', clientId: 'libredoc', clientSecret: 'geheim-geheim-geheim', groupClaim: 'groups',
       groups: { sync: false, baseDn: '', filter: '', nameAttribute: 'cn', createGroups: false, prefix: '', mappings: [], defaultGroupIds: [], requiredGroup: '' },
@@ -42,15 +42,15 @@ describe('CreateLdapProviderDto: Formular wie im Client', () => {
   const bad = async (over: Record<string, unknown>) =>
     (await validate(plainToInstance(CreateLdapProviderDto, { ...form, ...over }))).map((e) => e.property);
 
-  it('das Standardformular (mit Gruppenabgleich) ist gültig, auch das Active-Directory-Beispiel', async () => {
+  it('the default form (with group matching) is valid, including the Active Directory example', async () => {
     expect(await bad({})).toEqual([]);
     expect(await bad({ userSearchFilter: '(sAMAccountName={{username}})', usernameAttribute: 'sAMAccountName' })).toEqual([]);
     expect(await bad({ groups: { ...form.groups, filter: '(&(objectClass=group)(member:1.2.840.113556.1.4.1941:={{dn}}))' } })).toEqual([]);
   });
-  it('ein leerer Gruppenfilter bei LDAP ist ebenfalls gültig (Standardfilter)', async () => {
+  it('an empty group filter for LDAP is also valid (default filter)', async () => {
     expect(await bad({ groups: { ...form.groups, filter: '' } })).toEqual([]);
   });
-  it('echte Fehler werden weiter gemeldet', async () => {
+  it('real errors are still reported', async () => {
     expect(await bad({ url: 'http://falsch' })).toContain('url');
     expect(await bad({ userSearchFilter: '(uid=fest)' })).toContain('userSearchFilter');
     expect(await bad({ groups: { ...form.groups, filter: '(cn=x)' } })).toContain('groups');

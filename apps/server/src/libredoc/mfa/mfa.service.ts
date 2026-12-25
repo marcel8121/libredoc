@@ -9,8 +9,6 @@ import {
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
-import { CACHE_MANAGER } from '@nestjs/cache-manager';
-import { Cache } from 'cache-manager';
 import { InjectKysely } from 'nestjs-kysely';
 import { sql } from 'kysely';
 import { FastifyReply, FastifyRequest } from 'fastify';
@@ -37,8 +35,9 @@ import {
 } from '../../core/casl/interfaces/workspace-ability.type';
 import { canActOnUser } from '../roles/role-store';
 import { SessionAdminService } from '../session/session-admin.service';
+import { isDirectoryAccount } from '../directory/provider-trust';
 import { LoginGuardService } from '../login-guard/login-guard.service';
-import { lockIdFor } from '../login-guard/login-limits';
+import { lockIdFor, loginLockAttempts } from '../login-guard/login-limits';
 import {
   asAuditEvent,
   LibredocAuditEvent,
@@ -83,7 +82,6 @@ export class MfaService {
     private readonly tokenService: TokenService,
     private readonly environmentService: EnvironmentService,
     private readonly workspaceAbility: WorkspaceAbilityFactory,
-    @Inject(CACHE_MANAGER) private readonly cacheManager: Cache,
     @Inject(AUDIT_SERVICE) private readonly auditService: IAuditService,
     private readonly loginGuard: LoginGuardService,
     private readonly sessionAdmin: SessionAdminService,
@@ -117,7 +115,8 @@ export class MfaService {
       );
       throw new UnauthorizedException(errorMessage);
     }
-    if (await this.isDirectoryAccount(user.id, workspace.id)) {
+    // Otherwise an account disabled in the directory could return through "forgot password".
+    if (await isDirectoryAccount(this.db, user.id, workspace.id)) {
       await this.failLogin(workspace.id, user.id, lockId, 'directory_account');
       throw new UnauthorizedException(errorMessage);
     }
@@ -129,6 +128,7 @@ export class MfaService {
       await this.failLogin(workspace.id, user.id, lockId, 'wrong_password');
       throw new UnauthorizedException(errorMessage);
     }
+    await this.loginGuard.assertNotLocked(workspace.id, lockId);
     await this.loginGuard.registerSuccess(workspace.id, lockId);
 
     throwIfEmailNotVerified({
@@ -164,19 +164,6 @@ export class MfaService {
 
   async createLoginSession(user: User, source: string) {
     return this.completeLogin(user, source);
-  }
-
-  private async isDirectoryAccount(userId: string, workspaceId: string) {
-    const row = await this.db
-      .selectFrom('authAccounts')
-      .innerJoin('authProviders', 'authProviders.id', 'authAccounts.authProviderId')
-      .select('authAccounts.id')
-      .where('authAccounts.userId', '=', userId)
-      .where('authAccounts.workspaceId', '=', workspaceId)
-      .where('authProviders.type', '=', 'ldap')
-      .where('authAccounts.deletedAt', 'is', null)
-      .executeTakeFirst();
-    return !!row;
   }
 
   private async setMfaCookie(
@@ -305,13 +292,13 @@ export class MfaService {
     if (!isTotpCode(normalized)) {
       throw new BadRequestException('Invalid verification code');
     }
-    await this.assertNotLocked(user.id);
+    await this.takeAttempt(user.id);
     const counter = validateTotp(this.secretOf(row), normalized);
     if (counter === null) {
-      await this.registerFailure(user.id);
       throw new BadRequestException('Invalid verification code');
     }
-    await this.markTotpUsed(user.id, counter);
+    await this.claimTotp(user.id, counter);
+    await this.loginGuard.clearAttempts(this.failKey(user.id));
 
     const backupCodes = generateBackupCodes();
     await this.db
@@ -420,7 +407,7 @@ export class MfaService {
         'This member has not set up two-factor authentication',
       );
     }
-    await this.cacheManager.del(this.failKey(target.id)).catch(() => undefined);
+    await this.loginGuard.clearAttempts(this.failKey(target.id));
     await this.sessionAdmin.revokeSessionsOf(target.id, workspace.id);
 
     this.auditService.log({
@@ -518,18 +505,15 @@ export class MfaService {
   }
 
   private async verifyCode(user: User, row: MfaRow, code: string) {
-    await this.assertNotLocked(user.id);
+    await this.takeAttempt(user.id);
     const normalized = normalizeCode(code);
 
     if (isTotpCode(normalized)) {
       const counter = row.secret
         ? validateTotp(this.secretOf(row), normalized)
         : null;
-      if (counter !== null && !(await this.isTotpUsed(user.id, counter))) {
-        await this.markTotpUsed(user.id, counter);
-        await this.cacheManager
-          .del(this.failKey(user.id))
-          .catch(() => undefined);
+      if (counter !== null && (await this.claimTotp(user.id, counter))) {
+        await this.loginGuard.clearAttempts(this.failKey(user.id));
         return;
       }
     } else if (normalized.length > 0) {
@@ -546,15 +530,12 @@ export class MfaService {
           .where(sql<boolean>`${hash} = ANY(backup_codes)`)
           .executeTakeFirst();
         if (Number(updated.numUpdatedRows ?? 0) === 1) {
-          await this.cacheManager
-            .del(this.failKey(user.id))
-            .catch(() => undefined);
+          await this.loginGuard.clearAttempts(this.failKey(user.id));
           return;
         }
       }
     }
 
-    await this.registerFailure(user.id);
     this.auditLoginFailed(user.workspaceId, user.id, 'wrong_second_factor');
     throw new BadRequestException('Invalid verification code');
   }
@@ -565,7 +546,7 @@ export class MfaService {
     lockId: string,
     reason: string,
   ) {
-    const { justLocked } = await this.loginGuard.registerFailure(
+    const { failures, justLocked } = await this.loginGuard.registerFailure(
       workspaceId,
       lockId,
     );
@@ -580,6 +561,9 @@ export class MfaService {
         { workspaceId, actorId: userId ?? undefined },
       );
     }
+    // Parallel attempts beyond the limit get the same answer, right or wrong
+    const max = loginLockAttempts();
+    if (max > 0 && failures > max) throw this.loginGuard.lockedError();
   }
 
   private auditLoginFailed(
@@ -602,10 +586,13 @@ export class MfaService {
     return `libredoc:mfa:fail:${userId}`;
   }
 
-  private async assertNotLocked(userId: string) {
-    const failures =
-      (await this.cacheManager.get<number>(this.failKey(userId))) ?? 0;
-    if (failures >= MAX_FAILED_ATTEMPTS) {
+  private async takeAttempt(userId: string) {
+    const allowed = await this.loginGuard.takeAttempt(
+      this.failKey(userId),
+      MAX_FAILED_ATTEMPTS,
+      FAILED_ATTEMPTS_TTL_MS,
+    );
+    if (!allowed) {
       throw new HttpException(
         'Too many failed attempts. Please wait 15 minutes and try again.',
         HttpStatus.TOO_MANY_REQUESTS,
@@ -613,24 +600,9 @@ export class MfaService {
     }
   }
 
-  private async registerFailure(userId: string) {
-    const key = this.failKey(userId);
-    const failures = (await this.cacheManager.get<number>(key)) ?? 0;
-    await this.cacheManager.set(key, failures + 1, FAILED_ATTEMPTS_TTL_MS);
-  }
-
-  private usedKey(userId: string, counter: number) {
-    return `libredoc:mfa:used:${userId}:${counter}`;
-  }
-
-  private async isTotpUsed(userId: string, counter: number) {
-    return !!(await this.cacheManager.get(this.usedKey(userId, counter)));
-  }
-
-  private async markTotpUsed(userId: string, counter: number) {
-    await this.cacheManager.set(
-      this.usedKey(userId, counter),
-      1,
+  private claimTotp(userId: string, counter: number) {
+    return this.loginGuard.claimOnce(
+      `libredoc:mfa:used:${userId}:${counter}`,
       TOTP_PERIOD * 3 * 1000,
     );
   }

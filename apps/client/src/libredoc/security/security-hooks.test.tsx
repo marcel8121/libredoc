@@ -6,7 +6,6 @@ import { useExportDisabled } from "./hooks/use-export-disabled";
 import { useDisablePrint, usePrintBlockReason } from "./hooks/use-disable-print";
 
 let space: any = undefined;
-// Plain-Atom statt des gespeicherten Atoms (localStorage ist in den Tests aus)
 vi.mock("@/features/user/atoms/current-user-atom.ts", async () => ({
   workspaceAtom: (await import("jotai")).atom<any>(null),
 }));
@@ -24,13 +23,13 @@ const wrapper = (workspace: any) => {
 };
 
 describe("useExportDisabled", () => {
-  it("erlaubt Export ohne Sperre", () => {
+  it("allows export without a lock", () => {
     space = { settings: {} };
     const { result } = renderHook(() => useExportDisabled("s"), { wrapper: wrapper({ settings: {} }) });
     expect(result.current).toEqual({ exportDisabled: false, exportDisabledLabel: null });
   });
 
-  it("sperrt global und nennt die Verwaltung als Grund", () => {
+  it("locks globally and names the administration as the reason", () => {
     space = { settings: {} };
     const { result } = renderHook(() => useExportDisabled("s"), {
       wrapper: wrapper({ settings: { export: { disabled: true } } }),
@@ -39,7 +38,7 @@ describe("useExportDisabled", () => {
     expect(result.current.exportDisabledLabel).toBe("Export has been disabled by an administrator");
   });
 
-  it("sperrt pro Bereich, aber nur wenn ein Bereich angefragt wird", () => {
+  it("locks per area, but only when an area is requested", () => {
     space = { settings: { export: { disabled: true } } };
     const w = wrapper({ settings: {} });
     expect(renderHook(() => useExportDisabled("s"), { wrapper: w }).result.current.exportDisabledLabel).toBe(
@@ -50,7 +49,7 @@ describe("useExportDisabled", () => {
 });
 
 describe("useDisablePrint", () => {
-  it("setzt und entfernt Druck-Sperre samt Stil", () => {
+  it("sets and removes the print lock including its style", () => {
     const w = wrapper({});
     const { result, rerender } = renderHook(
       ({ reason }: { reason: string | null }) => {

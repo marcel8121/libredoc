@@ -1,4 +1,3 @@
-// LibreDoc (AGPL-3.0).
 import { useCallback, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";

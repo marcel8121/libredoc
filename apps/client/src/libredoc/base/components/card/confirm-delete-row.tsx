@@ -1,4 +1,3 @@
-// LibreDoc (AGPL-3.0).
 import { modals } from "@mantine/modals";
 import { Text } from "@mantine/core";
 import type { TFunction } from "i18next";

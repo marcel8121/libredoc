@@ -58,6 +58,7 @@ export function PasswordResetForm({ resetToken }: PasswordResetFormProps) {
               tabIndex: 0,
             }}
             {...form.getInputProps("newPassword")}
+            error={form.errors.newPassword && t(String(form.errors.newPassword))}
           />
 
           <Button type="submit" fullWidth mt="xl" loading={isLoading}>

@@ -22,9 +22,13 @@ export type LockedAccount = {
   expiresInSeconds: number;
 };
 
+const MAX_FALLBACK_ENTRIES = 10_000;
+
 @Injectable()
 export class LoginGuardService {
   private readonly logger = new Logger(LoginGuardService.name);
+  /** Counts failures in this process while Redis is unavailable. */
+  private readonly fallback = new Map<string, { failures: number; until: number }>();
 
   constructor(
     private readonly redisService: RedisService,
@@ -45,14 +49,16 @@ export class LoginGuardService {
       );
     } catch (err: any) {
       this.logger.warn(`Lock state unavailable: ${err?.message ?? err}`);
-      return;
+      failures = this.localFailures(loginFailKey(workspaceId, lockId));
     }
-    if (failures >= max) {
-      throw new HttpException(
-        `Too many failed login attempts. Please wait ${loginLockMinutes()} minutes and try again.`,
-        HttpStatus.TOO_MANY_REQUESTS,
-      );
-    }
+    if (failures >= max) throw this.lockedError();
+  }
+
+  lockedError() {
+    return new HttpException(
+      `Too many failed login attempts. Please wait ${loginLockMinutes()} minutes and try again.`,
+      HttpStatus.TOO_MANY_REQUESTS,
+    );
   }
 
   async registerFailure(
@@ -72,12 +78,70 @@ export class LoginGuardService {
       return { failures, justLocked: failures === max };
     } catch (err: any) {
       this.logger.warn(`Failed attempt not counted: ${err?.message ?? err}`);
-      return { failures: 0, justLocked: false };
+      const failures = this.localFailures(key) + 1;
+      this.rememberLocally(key, failures, loginLockMinutes() * 60_000);
+      return { failures, justLocked: failures === max };
     }
   }
 
+  private localFailures(key: string): number {
+    const entry = this.fallback.get(key);
+    if (!entry) return 0;
+    if (entry.until > Date.now()) return entry.failures;
+    this.fallback.delete(key);
+    return 0;
+  }
+
+  /** Counts first and decides then, so parallel requests cannot share one attempt. */
+  async takeAttempt(key: string, max: number, windowMs: number): Promise<boolean> {
+    try {
+      const res = await this.redis
+        .multi()
+        .set(key, 0, 'PX', windowMs, 'NX')
+        .incr(key)
+        .exec();
+      const failed = res?.find(([err]) => err)?.[0];
+      if (!res || failed) throw failed ?? new Error('no answer');
+      return Number(res[1][1]) <= max;
+    } catch (err: any) {
+      this.logger.warn(`Attempt not counted in Redis: ${err?.message ?? err}`);
+      const failures = this.localFailures(key) + 1;
+      this.rememberLocally(key, failures, windowMs);
+      return failures <= max;
+    }
+  }
+
+  /** Undoes one counted attempt; earlier failures stay counted. */
+  async returnAttempt(key: string) {
+    const entry = this.fallback.get(key);
+    if (entry && entry.failures > 0) entry.failures--;
+    // A plain DECR would create a key without expiry once the window is over
+    await this.redis
+      .eval("if redis.call('exists', KEYS[1]) == 1 then return redis.call('decr', KEYS[1]) end return 0", 1, key)
+      .catch(() => undefined);
+  }
+
+  /** True for the first caller only. */
+  claimOnce(key: string, windowMs: number): Promise<boolean> {
+    return this.takeAttempt(key, 1, windowMs);
+  }
+
+  async clearAttempts(key: string) {
+    this.fallback.delete(key);
+    await this.redis.del(key).catch(() => undefined);
+  }
+
+  private rememberLocally(key: string, failures: number, windowMs: number) {
+    if (this.fallback.size >= MAX_FALLBACK_ENTRIES) {
+      this.fallback.delete(this.fallback.keys().next().value);
+    }
+    this.fallback.set(key, { failures, until: Date.now() + windowMs });
+  }
+
   async registerSuccess(workspaceId: string, lockId: string) {
-    await this.redis.del(loginFailKey(workspaceId, lockId)).catch(() => undefined);
+    const key = loginFailKey(workspaceId, lockId);
+    this.fallback.delete(key);
+    await this.redis.del(key).catch(() => undefined);
   }
 
   async listLocked(workspaceId: string): Promise<LockedAccount[]> {
@@ -134,6 +198,7 @@ export class LoginGuardService {
   }
 
   async unlock(workspaceId: string, userId: string) {
+    this.fallback.delete(loginFailKey(workspaceId, userId));
     await this.redis.del(loginFailKey(workspaceId, userId));
   }
 

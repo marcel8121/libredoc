@@ -1,4 +1,3 @@
-// LibreDoc (AGPL-3.0).
 import { IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength } from 'class-validator';
 import { CHAT_QUESTION_MAX, CHAT_TITLE_MAX } from './ai-chat-context';
 

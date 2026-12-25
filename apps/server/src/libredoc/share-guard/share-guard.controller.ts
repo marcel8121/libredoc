@@ -1,4 +1,3 @@
-// LibreDoc (AGPL-3.0).
 import {
   Body,
   Controller,

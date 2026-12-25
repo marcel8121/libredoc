@@ -30,6 +30,7 @@ export function shapeAccount(
     effectiveRoles: extra.roles,
     locale: row.locale ?? null,
     timezone: row.timezone ?? null,
+    settings: row.settings ?? null,
     hasAvatar: !!row.avatarUrl,
     createdAt: iso(row.createdAt),
     lastLoginAt: iso(row.lastLoginAt),

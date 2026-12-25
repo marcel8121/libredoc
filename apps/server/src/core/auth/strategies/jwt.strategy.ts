@@ -104,7 +104,7 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
         throw new UnauthorizedException();
       }
       req.raw.sessionId = sessionId;
-      // Hintergrund-Abfragen (Banner) zaehlen nicht als Aktivitaet
+      // Background polling does not count as activity
       if (!isBackgroundRequest(req.raw?.url ?? req.url)) {
         this.sessionActivityService.trackActivity(sessionId, payload.sub, payload.workspaceId);
       }

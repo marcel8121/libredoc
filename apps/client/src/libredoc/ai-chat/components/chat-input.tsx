@@ -1,4 +1,3 @@
-// LibreDoc (AGPL-3.0).
 import { useEffect, useRef, useState } from "react";
 import { ActionIcon, Tooltip } from "@mantine/core";
 import { IconArrowUp, IconPlayerStopFilled } from "@tabler/icons-react";

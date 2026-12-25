@@ -1,5 +1,4 @@
-// LibreDoc (AGPL-3.0).
-import { createContext, useContext } from "react";
+import { createContext, useContext, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import api from "@/lib/api-client";
 import { IPerson } from "../types/base.types";
@@ -26,7 +25,7 @@ export function useBasePeople(pageId: string, ids: string[]): Map<string, IPerso
     enabled: !!pageId && key.length > 0,
     staleTime: 60_000,
   });
-  return new Map((data ?? []).map((p) => [p.id, p]));
+  return useMemo(() => new Map((data ?? []).map((p) => [p.id, p])), [data]);
 }
 
 export function personName(p: IPerson | undefined, fallback: string): string {

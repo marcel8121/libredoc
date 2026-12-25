@@ -1,14 +1,20 @@
-import { DELETED_PLACEHOLDER, likeEscape, purgeDeletedUser } from './user-purge';
+import { DELETED_PLACEHOLDER, emailPattern, purgeDeletedUser } from './user-purge';
 
-describe('likeEscape', () => {
-  it('entschaerft LIKE-Platzhalter in E-Mail-Adressen', () => {
-    expect(likeEscape('a_b%c\\d@x.de')).toBe('a\\_b\\%c\\\\d@x.de');
-    expect(likeEscape('normal@x.de')).toBe('normal@x.de');
+describe('emailPattern', () => {
+  const hits = (text: string) => new RegExp(emailPattern('a.b@x.de'), 'i').test(text);
+
+  it('finds the address itself, in any spelling', () => {
+    expect(hits('{"email": "a.b@x.de"}')).toBe(true);
+    expect(hits('{"email": "A.B@X.de"}')).toBe(true);
+    expect(hits('{"note": "mail to a.b@x.de."}')).toBe(true);
+  });
+
+  it('leaves similar addresses of other people alone', () => {
+    for (const other of ['anna.a.b@x.de', 'a.b@x.dev', 'a.b@x.de.example', 'aXb@x.de']) expect(hits(`"${other}"`)).toBe(false);
   });
 });
 
 describe('purgeDeletedUser', () => {
-  /** Attrappe: protokolliert Tabellen und gesetzte Werte, SQL-Template-Aufrufe zaehlen mit. */
   function fakeTrx() {
     const calls: { op: string; table: string; set?: any }[] = [];
     const chain = (op: string, table: string, set?: any): any => {
@@ -20,14 +26,12 @@ describe('purgeDeletedUser', () => {
     const trx: any = {
       updateTable: (t: string) => chain('update', t),
       deleteFrom: (t: string) => chain('delete', t),
-      // sql`...`.execute(trx) ruft trx.getExecutor() o. ae. auf; hier nicht ausfuehrbar, daher separater Test unten
     };
     return { trx, calls };
   }
 
-  it('entfernt Zugangsdaten und Sitzungen, widerruft Schluessel (Reihenfolge unabhaengig)', async () => {
+  it('removes credentials and sessions, revokes keys (order-independent)', async () => {
     const { trx, calls } = fakeTrx();
-    // Die Audit-Bereinigung nutzt sql-Templates auf der Transaktion; sie scheitert mit der Attrappe erst danach.
     await purgeDeletedUser(trx, { id: 'u1', email: 'a@b.de', name: 'Anna' }, 'w1').catch(() => undefined);
     const del = calls.filter((c) => c.op === 'delete').map((c) => c.table);
     for (const t of ['userMfa', 'userTokens', 'userSessions', 'oauthAuthorizationCodes', 'oauthGrants', 'notifications', 'aiChatMessages', 'aiChats', 'workspaceInvitations']) {
@@ -39,7 +43,7 @@ describe('purgeDeletedUser', () => {
     expect(keys.set.deletedAt).toBeInstanceOf(Date);
   });
 
-  it('der Platzhalter ist der Anzeigename des Kerns', () => {
+  it('the placeholder is the display name of the core', () => {
     expect(DELETED_PLACEHOLDER).toBe('Deleted user');
   });
 });

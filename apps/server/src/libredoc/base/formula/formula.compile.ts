@@ -1,8 +1,7 @@
-// LibreDoc (AGPL-3.0).
 import { FormulaAst, FormulaError, LIMITS, Value, err } from './formula.types';
 import { parseFormula, resolveNames } from './formula.parser';
 import { evaluate, toCell } from './formula.eval';
-import { getFunction } from './formula.functions';
+import { getFunction, localIso } from './formula.functions';
 
 export interface PropInfo {
   id: string;
@@ -127,7 +126,7 @@ export interface RowMeta {
 const toIso = (d: Date | string | null): string | null => {
   if (!d) return null;
   const x = d instanceof Date ? d : new Date(d);
-  return isNaN(+x) ? null : x.toISOString();
+  return isNaN(+x) ? null : localIso(x);
 };
 
 export function rawValue(p: PropInfo, cells: Record<string, unknown>, meta: RowMeta): Value {

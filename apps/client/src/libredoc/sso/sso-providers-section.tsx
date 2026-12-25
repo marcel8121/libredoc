@@ -25,7 +25,7 @@ import { useAtom } from "jotai";
 import { useTranslation } from "react-i18next";
 import { workspaceAtom } from "@/features/user/atoms/current-user-atom.ts";
 import { updateWorkspace } from "@/features/workspace/services/workspace-service.ts";
-import { GroupSettings } from "@/libredoc/ldap/ldap-providers-section";
+import { GroupSettings } from "@/libredoc/ldap/ldap-group-settings";
 import type { ILdapGroupSettings } from "@/libredoc/ldap/ldap-service";
 import {
   createSsoProvider,

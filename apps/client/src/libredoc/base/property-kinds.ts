@@ -1,4 +1,3 @@
-// LibreDoc (AGPL-3.0).
 import { PropertyType } from "./types/base.types";
 
 export const COMPUTED_TYPES: PropertyType[] = ["createdAt", "updatedAt", "lastEditedBy"];

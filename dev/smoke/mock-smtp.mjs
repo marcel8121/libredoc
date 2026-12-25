@@ -1,4 +1,4 @@
-// LibreDoc: minimaler SMTP-Empfaenger NUR fuer Tests. Bietet kein STARTTLS an, nimmt jede Mail an und merkt sie sich.
+// LibreDoc: minimal SMTP receiver for tests ONLY. Offers no STARTTLS, accepts every mail and keeps it.
 // SMTP auf :2525, Abruf per HTTP: GET :9200/mails (JSON), DELETE :9200/mails (leeren).
 import net from 'node:net';
 import http from 'node:http';

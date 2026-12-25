@@ -1,12 +1,12 @@
-// LibreDoc: Browser-Pruefung der ERSTINSTALLATION (noch kein Arbeitsbereich). Fehler, den dieser Test verhindert: Die Einrichtungsseite
-// loeste eine Endlosschleife von Anfragen (/api/workspace/public, /api/announcements/public) aus und blieb leer.
-// Voraussetzung: frischer Stack ohne Konto (leere Datenbank), erreichbar unter BASE, und Chrome mit Debug-Port:
+// LibreDoc: browser check of the FIRST INSTALLATION (no workspace yet). The bug this test prevents: the setup page
+// triggered an endless loop of requests (/api/workspace/public, /api/announcements/public) and stayed blank.
+// Prerequisite: fresh stack without an account (empty database), reachable at BASE, and Chrome with a debug port:
 //   google-chrome --headless=new --no-sandbox --remote-debugging-port=9333 --user-data-dir=$(mktemp -d) about:blank &
 //   docker run --rm --network host -v $PWD/dev/smoke:/w -w /w -e BASE=http://localhost:3999 node:26-slim node fresh-install-check.mjs
-// Rueckgabe 0 = in Ordnung. Beschreibung: dev/smoke/README.md
+// Exit code 0 = all good. Description: dev/smoke/README.md
 const BASE = process.env.BASE || 'http://localhost:3000';
 const DEBUG = process.env.DEBUG_URL || 'http://localhost:9333';
-const MAX_API_CALLS = 6; // je Adresse; eine Schleife erzeugt hunderte
+const MAX_API_CALLS = 6; // per address; a loop produces hundreds
 
 const tabs = await (await fetch(DEBUG + '/json')).json();
 const ws = new WebSocket(tabs.find((t) => t.type === 'page').webSocketDebuggerUrl);
@@ -32,9 +32,9 @@ ws.close();
 
 let fail = 0;
 const check = (name, ok, extra = '') => { console.log((ok ? 'OK   ' : 'FAIL ') + name + (ok ? '' : ' ' + extra)); if (!ok) fail = 1; };
-check('Weiterleitung auf die Einrichtung', path === '/setup/register', path);
-check('Formular "Create workspace" ist sichtbar (Seite nicht leer)', /Create workspace/i.test(text), JSON.stringify(text.slice(0, 80)));
+check('redirect to setup', path === '/setup/register', path);
+check('form "Create workspace" is visible (page not blank)', /Create workspace/i.test(text), JSON.stringify(text.slice(0, 80)));
 for (const u of ['/api/workspace/public', '/api/announcements/public']) {
-  check(`${u}: hoechstens ${MAX_API_CALLS} Anfragen (keine Schleife)`, (calls[u] || 0) <= MAX_API_CALLS, `${calls[u]} Anfragen`);
+  check(`${u}: at most ${MAX_API_CALLS} requests (no loop)`, (calls[u] || 0) <= MAX_API_CALLS, `${calls[u]} Anfragen`);
 }
 process.exit(fail);

@@ -1,7 +1,7 @@
 name: Image
 
 # Push to main -> :edge and :sha-<short>
-# Tag vX.Y.Z   -> :X.Y.Z, :X.Y, :X and :latest, plus a GitHub release with the change list and an SBOM
+# Tag vX.Y.Z   -> :X.Y.Z, :X.Y, :X and :latest, plus a GitHub release with the change notes and an SBOM
 # Before publishing: license check of the image, SBOM, vulnerability scan (CRITICAL fails, HIGH is reported).
 
 on:
@@ -16,17 +16,38 @@ concurrency:
 
 env:
   REGISTRY: ghcr.io
-  TRIVY_IMAGE: aquasec/trivy:latest
-  SYFT_IMAGE: anchore/syft:latest
+  TRIVY_IMAGE: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+  SYFT_IMAGE: anchore/syft:v1.58.0@sha256:1be4f32a53fdf0e20751603b88a26853044648089a017cc5cad7f5778a9fda03
 
-permissions:
-  contents: write
-  packages: write
+permissions: {}
 
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      build: ${{ steps.plan.outputs.build }}
+      version: ${{ steps.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Decide what to build
+        id: plan
+        run: dev/ci/image-tags.sh plan >> "$GITHUB_OUTPUT"
+
   image:
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: write
+    env:
+      BUILD_IMAGE: libredoc-build:${{ github.sha }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -35,69 +56,70 @@ jobs:
       - name: License check of the source tree
         run: dev/ci/check-repo-licenses.sh
 
-      - name: Determine tags
-        id: meta
-        run: |
-          IMG="${REGISTRY}/${GITHUB_REPOSITORY,,}"
-          SHORT="$(git rev-parse --short=8 HEAD)"
-          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
-            dev/ci/check-version.sh "${GITHUB_REF_NAME}"
-            V="${GITHUB_REF_NAME#v}"
-            MAJOR="${V%%.*}"; MINOR="${V%.*}"
-            TAGS="${IMG}:${V} ${IMG}:${MINOR} ${IMG}:${MAJOR} ${IMG}:latest"
-            VERSION="${V}"
-          else
-            TAGS="${IMG}:edge ${IMG}:sha-${SHORT}"
-            VERSION="edge-${SHORT}"
-          fi
-          echo "img=${IMG}" >> "$GITHUB_OUTPUT"
-          echo "short=${SHORT}" >> "$GITHUB_OUTPUT"
-          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
-          echo "tags=${TAGS}" >> "$GITHUB_OUTPUT"
-
       - name: Build image
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
         run: |
-          docker build \
+          docker build --platform linux/amd64 \
+            --build-arg "BUILD_VERSION=${VERSION}" \
             --label "org.opencontainers.image.title=LibreDoc" \
             --label "org.opencontainers.image.description=LibreDoc, a privacy-first fork of Docmost with extended hardening (no paywall, no telemetry)" \
             --label "org.opencontainers.image.licenses=AGPL-3.0-only" \
             --label "org.opencontainers.image.source=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
-            --label "org.opencontainers.image.version=${{ steps.meta.outputs.version }}" \
+            --label "org.opencontainers.image.version=${VERSION}" \
             --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
-            -t "${{ steps.meta.outputs.img }}:build-${{ steps.meta.outputs.short }}" .
+            -t "${BUILD_IMAGE}" .
 
       - name: Check the image for enterprise code
-        run: dev/check-image-licenses.sh "${{ steps.meta.outputs.img }}:build-${{ steps.meta.outputs.short }}"
+        run: dev/check-image-licenses.sh "${BUILD_IMAGE}"
 
       - name: Create SBOM (CycloneDX)
         run: |
-          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "${SYFT_IMAGE}" \
-            "${{ steps.meta.outputs.img }}:build-${{ steps.meta.outputs.short }}" -o cyclonedx-json > sbom.cdx.json
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "${SYFT_IMAGE}" "${BUILD_IMAGE}" -o cyclonedx-json > sbom.cdx.json
 
       - name: Report vulnerabilities (HIGH, does not fail)
         run: |
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "${TRIVY_IMAGE}" \
-            image --scanners vuln --severity HIGH --ignore-unfixed --exit-code 0 \
-            "${{ steps.meta.outputs.img }}:build-${{ steps.meta.outputs.short }}"
+            image --scanners vuln --severity HIGH --ignore-unfixed --exit-code 0 "${BUILD_IMAGE}"
 
       - name: Vulnerability gate (CRITICAL fails)
         run: |
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "${TRIVY_IMAGE}" \
-            image --scanners vuln --severity CRITICAL --ignore-unfixed --exit-code 1 \
-            "${{ steps.meta.outputs.img }}:build-${{ steps.meta.outputs.short }}"
+            image --scanners vuln --severity CRITICAL --ignore-unfixed --exit-code 1 "${BUILD_IMAGE}"
 
       - name: Log in to the registry
-        run: printf '%s' "${{ secrets.GITHUB_TOKEN }}" | docker login "${REGISTRY}" -u "${GITHUB_ACTOR}" --password-stdin
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "${REGISTRY_TOKEN}" | docker login "${REGISTRY}" -u "${GITHUB_ACTOR}" --password-stdin
 
       - name: Publish
         run: |
-          for t in ${{ steps.meta.outputs.tags }}; do
-            docker tag "${{ steps.meta.outputs.img }}:build-${{ steps.meta.outputs.short }}" "$t"
+          refs="$(dev/ci/image-tags.sh tags "${REGISTRY}/${GITHUB_REPOSITORY,,}" main)"
+          for t in $refs; do
+            docker tag "${BUILD_IMAGE}" "$t"
             docker push "$t"
           done
 
-      - name: Create release (version tags only)
+      - name: Keep the SBOM for the release
         if: github.ref_type == 'tag'
+        uses: actions/upload-artifact@v7
+        with:
+          name: sbom
+          path: sbom.cdx.json
+
+  release:
+    needs: image
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v8
+        with:
+          name: sbom
+      - name: Create release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: bash dev/ci/create-release.sh "${GITHUB_REF_NAME}" sbom.cdx.json

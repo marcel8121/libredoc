@@ -1,19 +1,40 @@
-// LibreDoc (AGPL-3.0).
-import { useState } from "react";
-import { Alert, Badge, Button, Group, Stack, Table, Text } from "@mantine/core";
+import { useEffect, useState } from "react";
+import {
+  Alert,
+  Badge,
+  Button,
+  Group,
+  PasswordInput,
+  SegmentedControl,
+  SimpleGrid,
+  Stack,
+  Text,
+  TextInput,
+} from "@mantine/core";
+import { notifications } from "@mantine/notifications";
 import { IconInfoCircle } from "@tabler/icons-react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Navigate } from "react-router-dom";
 import SettingsTitle from "@/components/settings/settings-title.tsx";
 import { DocumentTitle } from "@/components/ui/document-title.tsx";
 import useUserRole from "@/hooks/use-user-role.tsx";
-import { MailWarning, TestMailResult, getMailStatus, sendTestMail } from "../mail-service";
+import {
+  MailEncryption,
+  MailForm,
+  MailStatus,
+  MailWarning,
+  TestMailResult,
+  getMailStatus,
+  removeMailSettings,
+  sendTestMail,
+  updateMailSettings,
+} from "../mail-service";
 
 export const WARNINGS: Record<MailWarning, { color: string; text: string }> = {
   "log-driver": {
     color: "yellow",
-    text: "No e-mails are sent. Without a mail server, “Forgot password” and invitations do not arrive and e-mail notifications are dropped (notifications in the application still work). Set MAIL_DRIVER=smtp and the SMTP_* variables on the server.",
+    text: "No e-mails are sent. Without a mail server, “Forgot password” and invitations do not arrive and e-mail notifications are dropped (notifications in the application still work). Enter your mail server below.",
   },
   "external-provider": {
     color: "orange",
@@ -31,15 +52,8 @@ export const WARNINGS: Record<MailWarning, { color: string; text: string }> = {
   },
   "no-credentials": {
     color: "blue",
-    text: "No user name and password are set (SMTP_USERNAME, SMTP_PASSWORD). That is fine for a relay in the closed internal network.",
+    text: "No user name and password are set. That is fine for a relay in the closed internal network.",
   },
-};
-
-const TLS_LABEL: Record<string, string> = {
-  implicit: "Encrypted from the start (TLS)",
-  "starttls-required": "Encryption required (STARTTLS)",
-  "starttls-optional": "Encryption optional (STARTTLS)",
-  none: "Not encrypted",
 };
 
 const TEST_REASON: Record<string, string> = {
@@ -47,6 +61,149 @@ const TEST_REASON: Record<string, string> = {
   "recipient-blocked": "Your e-mail domain is blocked for sending (MAIL_BLOCKED_RECIPIENT_DOMAINS).",
   failed: "The mail server did not accept the e-mail.",
 };
+
+const TEST_HINT: Record<string, string> = {
+  auth: "The mail server rejected the user name or password.",
+  connection: "The mail server cannot be reached. Check the server name, the port and the firewall.",
+  certificate: "The certificate of the mail server is not trusted or does not match the server name.",
+  encryption: "No encrypted connection could be set up. Check the encryption type and the port.",
+  address: "The mail server rejected the sender or recipient address.",
+};
+
+const DEFAULT_PORT: Record<MailEncryption, number> = { starttls: 587, tls: 465 };
+
+const errorText = (err: any): string | undefined => {
+  const m = err?.response?.data?.message;
+  return Array.isArray(m) ? m[0] : m;
+};
+
+function MailServerForm({
+  status,
+  onSaved,
+  onDirty,
+}: {
+  status: MailStatus;
+  onSaved: (next: MailStatus) => void;
+  onDirty: (dirty: boolean) => void;
+}) {
+  const { t } = useTranslation();
+  const locked = status.managedByServer;
+  const saved: MailForm = status.settings;
+  const initial = () => ({
+    host: saved.host,
+    port: String(saved.port ?? DEFAULT_PORT[saved.encryption]),
+    encryption: saved.encryption,
+    username: saved.username,
+    password: "",
+    fromAddress: saved.fromAddress,
+    fromName: saved.fromName,
+  });
+  const [form, setForm] = useState(initial);
+  const [busy, setBusy] = useState(false);
+  const dirty = JSON.stringify(form) !== JSON.stringify(initial());
+
+  useEffect(() => {
+    setForm(initial());
+  }, [JSON.stringify(saved)]);
+  useEffect(() => {
+    onDirty(dirty);
+  }, [dirty]);
+
+  const patch = (values: Partial<typeof form>) => setForm((f) => ({ ...f, ...values }));
+  const field = (key: keyof typeof form) => ({
+    value: form[key],
+    disabled: locked,
+    onChange: (e: { currentTarget: { value: string } }) => patch({ [key]: e.currentTarget.value }),
+  });
+
+  const passwordNeeded =
+    !locked &&
+    saved.hasPassword &&
+    !!form.username.trim() &&
+    !form.password &&
+    (form.host.trim().toLowerCase() !== saved.host.toLowerCase() || Number(form.port) !== saved.port);
+  const incomplete = !form.host.trim() || !form.fromAddress.trim() || !/^\d+$/.test(form.port) || passwordNeeded;
+
+  const run = async (action: () => Promise<MailStatus>, done: string) => {
+    setBusy(true);
+    try {
+      const next = await action();
+      setForm((f) => ({ ...f, password: "" }));
+      onSaved(next);
+      notifications.show({ message: t(done) });
+    } catch (err) {
+      notifications.show({ color: "red", message: t(errorText(err) ?? "Could not save") });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (locked || incomplete) return;
+        run(
+          () =>
+            updateMailSettings({
+              ...form,
+              port: Number(form.port),
+              password: form.password || undefined,
+            }),
+          "Saved",
+        );
+      }}
+    >
+      <Stack gap="md" maw={560}>
+        <div>
+          <Text size="sm" fw={500} mb={4}>{t("Encryption")}</Text>
+          <SegmentedControl
+            fullWidth
+            aria-label={t("Encryption")}
+            disabled={locked}
+            value={form.encryption}
+            onChange={(v) => patch({ encryption: v as MailEncryption, port: String(DEFAULT_PORT[v as MailEncryption]) })}
+            data={[
+              { value: "starttls", label: t("STARTTLS, port 587 (usual)") },
+              { value: "tls", label: t("TLS, port 465") },
+            ]}
+          />
+        </div>
+        <SimpleGrid cols={{ base: 1, sm: 2 }}>
+          <TextInput label={t("Mail server")} placeholder="mail.example.org" {...field("host")} />
+          <TextInput label={t("Port")} inputMode="numeric" {...field("port")} />
+        </SimpleGrid>
+        <SimpleGrid cols={{ base: 1, sm: 2 }}>
+          <TextInput label={t("User name")} description={t("Empty if the mail server needs no login")} autoComplete="off" {...field("username")} />
+          <PasswordInput
+            label={t("Password")}
+            description={saved.hasPassword ? t("Saved. Leave empty to keep it.") : " "}
+            placeholder={saved.hasPassword ? "••••••••" : undefined}
+            autoComplete="new-password"
+            error={passwordNeeded ? t("The server address was changed. Enter the password again.") : undefined}
+            {...field("password")}
+          />
+        </SimpleGrid>
+        <SimpleGrid cols={{ base: 1, sm: 2 }}>
+          <TextInput label={t("Sender address")} placeholder="libredoc@example.org" {...field("fromAddress")} />
+          <TextInput label={t("Sender name")} placeholder="LibreDoc" {...field("fromName")} />
+        </SimpleGrid>
+        {!locked && (
+          <Group justify="space-between">
+            <Button type="submit" size="xs" loading={busy} disabled={incomplete || !dirty}>
+              {t("Save")}
+            </Button>
+            {!!saved.host && (
+              <Button size="xs" variant="subtle" color="red" disabled={busy} onClick={() => run(removeMailSettings, "Mail server removed")}>
+                {t("Remove mail server")}
+              </Button>
+            )}
+          </Group>
+        )}
+      </Stack>
+    </form>
+  );
+}
 
 export default function MailSettings() {
   const { t } = useTranslation();
@@ -57,10 +214,18 @@ export default function MailSettings() {
     queryFn: getMailStatus,
     enabled: allowed,
   });
+  const queryClient = useQueryClient();
   const [sending, setSending] = useState(false);
+  const [dirty, setDirty] = useState(false);
   const [result, setResult] = useState<TestMailResult | null>(null);
 
   if (!allowed) return <Navigate to="/settings/account/profile" replace />;
+
+  const saved = (next: MailStatus) => {
+    queryClient.setQueryData(["libredoc-mail-status"], next);
+    queryClient.invalidateQueries({ queryKey: ["libredoc-mail-available"] });
+    setResult(null);
+  };
 
   const test = async () => {
     setSending(true);
@@ -68,8 +233,7 @@ export default function MailSettings() {
     try {
       setResult(await sendTestMail());
     } catch (err: any) {
-      const m = err?.response?.data?.message;
-      setResult({ sent: false, reason: "failed", error: Array.isArray(m) ? m[0] : m });
+      setResult({ sent: false, reason: "failed", error: errorText(err) });
     } finally {
       setSending(false);
     }
@@ -81,7 +245,7 @@ export default function MailSettings() {
       <SettingsTitle title={t("Email delivery")} />
       <Text size="sm" c="dimmed" mb="md">
         {t(
-          "LibreDoc sends e-mails for “Forgot password”, invitations and notifications. The mail server is set on the server (environment variables) so that passwords do not end up in the database. Here you see the state and can send a test e-mail to yourself.",
+          "LibreDoc sends e-mails for “Forgot password”, invitations and notifications. Enter your mail server here and send a test e-mail to yourself.",
         )}
       </Text>
 
@@ -89,58 +253,38 @@ export default function MailSettings() {
 
       {!isLoading && data && (
         <Stack gap="md">
+          {data.managedByServer && (
+            <Alert color="blue" icon={<IconInfoCircle size={16} />} role="note">
+              {t("Set by the server configuration (.env)")}
+            </Alert>
+          )}
+
           {data.warnings.map((w) => (
             <Alert key={w} color={WARNINGS[w].color} icon={<IconInfoCircle size={16} />} role="note">
               {t(WARNINGS[w].text)}
             </Alert>
           ))}
 
-          <Table withRowBorders={false} verticalSpacing={4} maw={560}>
-            <Table.Tbody>
-              <Table.Tr>
-                <Table.Td c="dimmed">{t("Operation")}</Table.Td>
-                <Table.Td>
-                  <Badge color={data.ready ? "green" : data.sends ? "red" : "gray"} variant="light">
-                    {data.ready ? t("Ready") : data.sends ? t("Incomplete") : t("Off")}
-                  </Badge>{" "}
-                  <Text span size="sm" c="dimmed">
-                    ({data.driver})
-                  </Text>
-                </Table.Td>
-              </Table.Tr>
-              {data.driver === "smtp" && (
-                <>
-                  <Table.Tr>
-                    <Table.Td c="dimmed">{t("Mail server")}</Table.Td>
-                    <Table.Td>{data.host ? `${data.host}${data.port ? ":" + data.port : ""}` : "–"}</Table.Td>
-                  </Table.Tr>
-                  <Table.Tr>
-                    <Table.Td c="dimmed">{t("Encryption")}</Table.Td>
-                    <Table.Td>{data.tls ? t(TLS_LABEL[data.tls]) : "–"}</Table.Td>
-                  </Table.Tr>
-                  <Table.Tr>
-                    <Table.Td c="dimmed">{t("Mail server credentials")}</Table.Td>
-                    <Table.Td>{data.hasCredentials ? t("set on the server") : t("not set")}</Table.Td>
-                  </Table.Tr>
-                </>
-              )}
-              <Table.Tr>
-                <Table.Td c="dimmed">{t("Sender")}</Table.Td>
-                <Table.Td>{data.fromAddress ? `${data.fromName} <${data.fromAddress}>` : "–"}</Table.Td>
-              </Table.Tr>
-              {data.blockedDomains.length > 0 && (
-                <Table.Tr>
-                  <Table.Td c="dimmed">{t("Blocked domains")}</Table.Td>
-                  <Table.Td>{data.blockedDomains.join(", ")}</Table.Td>
-                </Table.Tr>
-              )}
-            </Table.Tbody>
-          </Table>
+          <Group gap="xs">
+            <Text size="sm" c="dimmed">{t("Operation")}</Text>
+            <Badge color={data.ready ? "green" : data.sends ? "red" : "gray"} variant="light">
+              {data.ready ? t("Ready") : data.sends ? t("Incomplete") : t("Off")}
+            </Badge>
+          </Group>
+
+          {data.driver !== "postmark" && <MailServerForm status={data} onSaved={saved} onDirty={setDirty} />}
+
+          {data.blockedDomains.length > 0 && (
+            <Text size="sm" c="dimmed">
+              {t("Blocked domains")}: {data.blockedDomains.join(", ")}
+            </Text>
+          )}
 
           <Group>
-            <Button size="xs" onClick={test} loading={sending} disabled={!data.ready}>
+            <Button size="xs" onClick={test} loading={sending} disabled={!data.ready || dirty}>
               {t("Send test e-mail to me")}
             </Button>
+            <Text size="xs" c="dimmed">{t("The test uses the saved settings.")}</Text>
           </Group>
 
           {result && (
@@ -149,7 +293,7 @@ export default function MailSettings() {
                 ? t("Test e-mail sent. Check your inbox.")
                 : (
                     <>
-                      {t(TEST_REASON[result.reason ?? "failed"] ?? TEST_REASON.failed)}
+                      {t(TEST_HINT[result.hint ?? ""] ?? TEST_REASON[result.reason ?? "failed"] ?? TEST_REASON.failed)}
                       {result.error && (
                         <Text size="xs" mt={4} style={{ wordBreak: "break-word" }}>
                           {result.error}

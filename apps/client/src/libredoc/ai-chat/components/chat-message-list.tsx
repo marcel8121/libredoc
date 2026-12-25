@@ -1,4 +1,3 @@
-// LibreDoc (AGPL-3.0).
 import { useEffect, useRef } from "react";
 import { VisuallyHidden } from "@mantine/core";
 import { useTranslation } from "react-i18next";

@@ -1,7 +1,7 @@
-# Rauchtests gegen einen laufenden Stack
+# Smoke tests against a running stack
 
-Diese Skripte sprechen die HTTP-API eines laufenden Teststacks an (`docker-compose.libredoc.yml`). Sie sind **keine** Unit-Tests
-(die liegen neben dem Code als `*.spec.ts`), sondern pruefen das Zusammenspiel mit echter Datenbank, Redis und LDAP.
+These scripts call the HTTP API of a running test stack (`docker-compose.libredoc.yml`). They are **not** unit tests
+(those sit next to the code as `*.spec.ts`); they check the interplay with a real database, Redis and LDAP.
 
 ## LDAP (`ldap_smoke.py`)
 ```bash
@@ -13,138 +13,137 @@ docker compose -f dev/docker-compose.libredoc.yml cp dev/smoke/ldap-seed.ldif ld
 docker compose -f dev/docker-compose.libredoc.yml exec -T ldap-test ldapadd -x -D cn=admin,dc=example,dc=org -w admin-test-pw -f /tmp/seed.ldif
 python3 dev/smoke/ldap_smoke.py
 ```
-Voraussetzung: Besitzerkonto `admin@example.org` / `Testpasswort-123!` und der Testnutzer `h@example.org` (siehe Teststack).
-Das Skript legt Verzeichnis, Gruppen und Nutzer an und raeumt am Ende auf.
+Prerequisite: owner account `admin@example.org` / `Testpasswort-123!` and the test user `h@example.org` (see the test stack).
+The script creates directory entries, groups and users and cleans up at the end.
 
-## Karten (`base_card_smoke.py`)
+## Cards (`base_card_smoke.py`)
 ```bash
-python3 dev/smoke/base_card_smoke.py   # Kommentare, Checklisten (auch gleichzeitig), Anhaenge (Rechte, Limits, Aufraeumen), API-Schluessel, Audit ohne Inhalt
+python3 dev/smoke/base_card_smoke.py   # comments, checklists (also concurrent), attachments (rights, limits, clean-up), API keys, audit without content
 ```
-Voraussetzung wie bei `base_smoke.py`. Legt einen Bereich und Testkonten an (und raeumt auf); der Test mit der Datei ueber 50 MB braucht kurz Speicher.
+Same prerequisites as `base_smoke.py`. Creates a space and test accounts (and cleans up); the test with the file over 50 MB needs memory for a moment.
 
-## KI-Chat (`ai_chat_smoke.py`)
+## AI chat (`ai_chat_smoke.py`)
 ```bash
 docker compose -f dev/docker-compose.libredoc.yml --profile test up -d ai-test
-python3 dev/smoke/ai_chat_smoke.py   # Schalter, Rechte, Quellen nur aus lesbaren Seiten, fremde Gespraeche, Abbruch, Audit ohne Inhalt, Drosselung, Loeschen
+python3 dev/smoke/ai_chat_smoke.py   # switch, rights, sources only from readable pages, other people's conversations, abort, audit without content, throttling, deletion
 ```
-Voraussetzung wie bei `ai_smoke.py`. Das Skript legt einen Bereich, Seiten und ein Mitglied an und raeumt auf.
+Same prerequisites as `ai_smoke.py`. The script creates a space, pages and a member and cleans up.
 
-## Auskunftsbericht (`subject_report_smoke.py`)
+## Subject report (`subject_report_smoke.py`)
 ```bash
-python3 dev/smoke/subject_report_smoke.py   # Rechte, Rang, Geloeschte, Inhalt ohne Zugangsdaten und Titel, Header, API-Schluessel, Audit, Drosselung
+python3 dev/smoke/subject_report_smoke.py   # rights, rank, deleted accounts, content without credentials and titles, headers, API keys, audit, throttling
 ```
-Voraussetzung: Besitzer und `h@example.org` (Rolle Helper mit Recht `members`). Das Skript legt zwei Testkonten an und raeumt auf.
+Prerequisite: owner and `h@example.org` (role Helper with the `members` permission). The script creates two test accounts and cleans up.
 
-## Base duplizieren (`base_duplicate_smoke.py`)
+## Duplicate a base (`base_duplicate_smoke.py`)
 ```bash
-python3 dev/smoke/base_duplicate_smoke.py   # Kopie im selben/anderen Bereich, eingebettete Base, Rechte, keine Gastlinks
+python3 dev/smoke/base_duplicate_smoke.py   # copy in the same or another space, embedded base, rights, no guest links
 ```
 
-## Erstinstallation im Browser (`fresh-install-check.mjs`)
-Prueft mit einem frischen Stack **ohne Konto**, dass die Einrichtungsseite erscheint und keine Anfragenschleife entsteht (Fehler vom Dezember 2026: leere Seite, ca. 1500 Anfragen in 9 Sekunden).
+## First install in the browser (`fresh-install-check.mjs`)
+Checks with a fresh stack **without an account** that the setup page appears and no request loop occurs (bug from December 2026: blank page, about 1500 requests in 9 seconds).
 ```bash
 google-chrome --headless=new --no-sandbox --remote-debugging-port=9333 --user-data-dir=$(mktemp -d) about:blank &
 docker run --rm --network host -v $PWD/dev/smoke:/w -w /w -e BASE=http://localhost:3999 node:26-slim node fresh-install-check.mjs
 ```
-Chrome danach beenden (die Debug-Schnittstelle bietet `Browser.close`).
+Stop Chrome afterwards (the debug interface offers `Browser.close`).
 
-## Barrierefreiheit (`dev/a11y/axe-check.mjs`)
-BITV-/WCAG-Basischeck mit axe-core und Tastaturtest auf einem **frischen** Stack (der Test legt das Konto an). Bericht: `docs/custom/bitv.md`.
+## Accessibility (`dev/a11y/axe-check.mjs`)
+Basic BITV/WCAG check with axe-core and a keyboard test on a **fresh** stack (the test creates the account).
 ```bash
 mkdir -p /tmp/axe && (cd /tmp/axe && docker run --rm -v $PWD:/w -w /w node:26-slim sh -c "npm init -y >/dev/null && npm i axe-core@4")
 google-chrome --headless=new --no-sandbox --remote-debugging-port=9333 --user-data-dir=$(mktemp -d) about:blank &
 docker run --rm --network host -v $PWD/dev/a11y:/w -v /tmp/axe:/axe -w /w -e BASE=http://localhost:3997 -e AXE=/axe/node_modules/axe-core/axe.min.js node:26-slim node axe-check.mjs
 ```
 
-## Haertung und Sicherung
-`dev/hardening-audit.py` (siehe `docs/custom/hardening-audit.md`) und `dev/backup-restore-test.py` (Ende-zu-Ende-Test von `deploy/backup.sh` und `deploy/restore.sh`, siehe `deploy/README.md`).
+## Hardening and backup
+`dev/hardening-audit.py` and `dev/backup-restore-test.py` (end-to-end test of `scripts/backup.sh` and `scripts/restore.sh`).
 
-## Formeln (`base_formula_smoke.py`)
+## Formulas (`base_formula_smoke.py`)
 ```bash
-python3 dev/smoke/base_formula_smoke.py   # Berechnung, Fehler, Zyklen, Rechte, Limits, Export, Kopie; startet libredoc einmal neu (Auffrischung)
+python3 dev/smoke/base_formula_smoke.py   # calculation, errors, cycles, rights, limits, export, copy; restarts libredoc once (refresh)
 ```
 
-## Neue Eigenschaftstypen (`base_types_smoke.py`)
+## New property types (`base_types_smoke.py`)
 ```bash
-python3 dev/smoke/base_types_smoke.py   # Langtext, E-Mail, Status, Person, Systemfelder, Zahlenformat, Typwechsel, Namen-Abfrage
+python3 dev/smoke/base_types_smoke.py   # long text, email, status, person, system fields, number format, type change, name lookup
 ```
 
-## Base als CSV (`base_csv_smoke.py`)
+## Base as CSV (`base_csv_smoke.py`)
 ```bash
-python3 dev/smoke/base_csv_smoke.py   # Export/Import, Formel-Injektion, Rundlauf, Windows-1252, Export-Sperre, Rechte, Limits
+python3 dev/smoke/base_csv_smoke.py   # export/import, formula injection, round trip, Windows-1252, export lock, rights, limits
 ```
 
-## E-Mail-Versand (`mail_smoke.py`)
+## Mail delivery (`mail_smoke.py`)
 ```bash
 docker compose -f dev/docker-compose.libredoc.yml --profile test up -d mail-test
-python3 dev/smoke/mail_smoke.py   # startet libredoc mehrmals mit anderer Mail-Konfiguration neu, am Ende ohne Mailserver
+python3 dev/smoke/mail_smoke.py   # restarts libredoc several times with a different mail configuration, ends without a mail server
 ```
-Der Mock `mock-smtp.mjs` nimmt Mails ohne TLS an und zeigt sie unter `http://localhost:9200/mails`. Geprueft: Status, Testmail, TLS-Pflicht, Vorlagen (LibreDoc statt Docmost), Drosselung.
+The mock `mock-smtp.mjs` accepts mails without TLS and shows them at `http://localhost:9200/mails`. Checked: status, test mail, TLS requirement, templates (LibreDoc instead of Docmost), throttling.
 
-## KI-Schreibassistent (`ai_smoke.py`)
+## AI writing assistant (`ai_smoke.py`)
 ```bash
 docker compose -f dev/docker-compose.libredoc.yml --profile test up -d ai-test
-python3 dev/smoke/ai_smoke.py     # startet libredoc mehrmals mit anderer KI-Konfiguration neu, am Ende ohne KI
+python3 dev/smoke/ai_smoke.py     # restarts libredoc several times with a different AI configuration, ends without AI
 ```
-Der Mock `mock-openai.mjs` simuliert einen OpenAI-kompatiblen Dienst (Fehler, Weiterleitung, endlose und sehr lange Antworten). Dauer einige Minuten.
+The mock `mock-openai.mjs` simulates an OpenAI-compatible service (errors, forwarding, endless and very long answers). Takes a few minutes.
 
 ```bash
 docker compose -f dev/docker-compose.libredoc.yml --profile test up -d oidc-test
-OIDC_ALLOW_INSECURE_HTTP=true docker compose -f dev/docker-compose.libredoc.yml up -d libredoc   # nur fuer Tests
-python3 dev/smoke/sso_smoke.py default   # prueft, dass http-Aussteller standardmaessig verboten sind
-python3 dev/smoke/sso_smoke.py           # voller Ablauf
+OIDC_ALLOW_INSECURE_HTTP=true docker compose -f dev/docker-compose.libredoc.yml up -d libredoc   # tests only
+python3 dev/smoke/sso_smoke.py default   # checks that http issuers are forbidden by default
+python3 dev/smoke/sso_smoke.py           # full run
 ```
-Aussteller mit abschliessendem Schraegstrich (Authentik): `OIDC_TEST_ISSUER=http://oidc-test:9000/` fuer Mock und Skript setzen.
+For an issuer with a trailing slash (Authentik), set `OIDC_TEST_ISSUER=http://oidc-test:9000/` for the mock and the script.
 
-## Seitenrechte (`page_permission_smoke.py`)
+## Page permissions (`page_permission_smoke.py`)
 ```bash
 docker compose -f dev/docker-compose.libredoc.yml up -d libredoc
 python3 dev/smoke/page_permission_smoke.py
 ```
-Legt vier Testnutzer (`*@pp.test`), einen Bereich `pptest` und eine Gruppe an und raeumt am Ende auf. Dauert etwa 20 s, weil der Kern Rechte 5 s zwischenspeichert.
-Bricht ein Lauf ab, raeumt der naechste Lauf am Anfang auf.
+Creates four test users (`*@pp.test`), a space `pptest` and a group and cleans up at the end. Takes about 20 s, because the core caches rights for 5 s.
+If a run is aborted, the next run cleans up at the start.
 
-## Härtung (`hardening_smoke.py`)
+## Hardening (`hardening_smoke.py`)
 ```bash
 docker compose -f dev/docker-compose.libredoc.yml up -d libredoc
 python3 dev/smoke/hardening_smoke.py
 ```
-Legt einen API-Schlüssel mit Schreibrecht an und prüft, dass alle Verwaltungsendpunkte ihn mit 403 abweisen, eine Sitzung aber nicht. Der Schlüssel wird am Ende widerrufen.
+Creates an API key with write rights and checks that all admin endpoints reject it with 403, but a session is not rejected. The key is revoked at the end.
 
-## Einstellungen und Logo (`settings_smoke.py`)
+## Settings and logo (`settings_smoke.py`)
 ```bash
 docker compose -f dev/docker-compose.libredoc.yml up -d libredoc
 python3 dev/smoke/settings_smoke.py
 ```
-Prüft serverseitig Export-Sperre (Arbeitsbereich und Bereich), Kommentare für Leser, öffentliches Teilen sperren, Papierkorb-Frist und das Logo (Upload, öffentliche Daten, Rechte). Legt einen Bereich `settest` und eine Person `viewer@set.test` an und räumt auf.
+Checks server-side the export lock (workspace and space), comments for readers, blocking public sharing, trash retention and the logo (upload, public data, rights). Creates a space `settest` and a person `viewer@set.test` and cleans up.
 
-## Word-Export (`export_smoke.py`)
+## Word export (`export_smoke.py`)
 ```bash
 python3 dev/smoke/export_smoke.py
 ```
-Exportiert eine Seite mit Überschrift, Liste, Tabelle und zwei Bildern als DOCX und prüft Inhalt, Rechte (Leser, fremde Bilder), Export-Sperre (A8), API-Schlüssel und Audit. Legt die Bereiche `extest`, `exgeheim` und `reader@ex.test` an und räumt auf.
+Exports a page with a heading, list, table and two images as DOCX and checks content, rights (reader, foreign images), export lock (A8), API keys and audit. Creates the spaces `extest`, `exgeheim` and `reader@ex.test` and cleans up.
 
-## Farbschemata (`theme_smoke.py`)
+## Colour schemes (`theme_smoke.py`)
 ```bash
 python3 dev/smoke/theme_smoke.py
 ```
-Speichert alle Schemata und die Akzentfarbe am Konto und prüft, dass ungültige Werte (Injection-Versuche) abgelehnt werden.
+Saves all schemes and the accent colour on the account and checks that invalid values (injection attempts) are rejected.
 
-## Ankündigungen (`announcement_smoke.py`)
+## Announcements (`announcement_smoke.py`)
 ```bash
 python3 dev/smoke/announcement_smoke.py
 ```
-Prüft Rechte, Zielgruppen, Zeitraum, Archiv, den öffentlichen Abruf (inkl. Drosselung), Arbeitsbereich-Trennung, Audit und API-Schlüssel. Löscht alle Ankündigungen des Teststacks und legt `plain@an.test` an (wird entfernt).
+Checks rights, audiences, time window, archive, public retrieval (incl. throttling), separation between workspaces, audit and API keys. Deletes all announcements of the test stack and creates `plain@an.test` (which is removed again).
 
-## Sitzungen (`session_smoke.py`)
+## Sessions (`session_smoke.py`)
 ```bash
 python3 dev/smoke/session_smoke.py
 ```
-Prüft Laufzeit, Leerlauf-Abmeldung (über `user_sessions.last_active_at`), dass der Banner-Abruf nicht zählt, "Alle Sitzungen beenden" (Rechte, Rang, Audit) und die Abmeldung bei Deaktivierung.
+Checks runtime, idle sign-out (via `user_sessions.last_active_at`), that fetching the banner does not count as activity, "end all sessions" (rights, rank, audit) and sign-out on deactivation.
 
-## Löschung (`privacy_smoke.py`)
+## Deletion (`privacy_smoke.py`)
 ```bash
 python3 dev/smoke/privacy_smoke.py
 ```
-Legt Personen an (mit 2FA, Token, Sitzung, API-Schlüssel, Audit-Einträgen), deaktiviert und löscht sie und prüft, dass Zugangsdaten und technische Merkmale weg sind, das Audit-Log pseudonymisiert ist und Inhalte bleiben.
-
+Creates people (with 2FA, tokens, sessions, API keys, audit entries), deactivates and deletes them, and checks that credentials and technical markers are gone, the audit log is pseudonymised and content remains.

@@ -26,18 +26,18 @@ describe('Freischalt-Cookie', () => {
     expect(verifyUnlock(SECRET, SHARE, 'hash1', c, exp + 1)).toBe(false);
   });
 
-  it('wird mit neuem Passwort-Hash ungueltig', () => {
+  it('becomes invalid with a new password hash', () => {
     const c = signUnlock(SECRET, SHARE, 'hash1', exp);
     expect(verifyUnlock(SECRET, SHARE, 'hash2', c, now)).toBe(false);
   });
 
-  it('gilt nur fuer die eigene Freigabe und mit demselben Geheimnis', () => {
+  it('applies only to its own share and with the same secret', () => {
     const c = signUnlock(SECRET, SHARE, 'hash1', exp);
     expect(verifyUnlock(SECRET, '22222222-2222-4222-8222-222222222222', 'hash1', c, now)).toBe(false);
     expect(verifyUnlock('b'.repeat(40), SHARE, 'hash1', c, now)).toBe(false);
   });
 
-  it('lehnt manipuliertes Ablaufdatum und Muell ab', () => {
+  it('rejects a tampered expiry date and junk', () => {
     const c = signUnlock(SECRET, SHARE, 'hash1', exp);
     const forged = `${exp + 10_000_000}.${c.split('.')[1]}`;
     expect(verifyUnlock(SECRET, SHARE, 'hash1', forged, now)).toBe(false);
@@ -46,7 +46,7 @@ describe('Freischalt-Cookie', () => {
     }
   });
 
-  it('Freischaltung endet spaetestens mit dem Ablauf des Links', () => {
+  it('unlock ends at the latest when the link expires', () => {
     expect(unlockExpiry(now)).toBe(now + UNLOCK_HOURS * 3_600_000);
     expect(unlockExpiry(now, new Date(now + 1000))).toBe(now + 1000);
     expect(unlockExpiry(now, new Date(now + 99 * 3_600_000))).toBe(now + UNLOCK_HOURS * 3_600_000);
@@ -56,21 +56,25 @@ describe('Freischalt-Cookie', () => {
 describe('parseExpiry', () => {
   const now = new Date('2026-12-14T10:00:00Z');
 
-  it('nimmt ein zukuenftiges Datum', () => {
+  it('accepts a future date', () => {
     expect(parseExpiry('2026-12-20T10:00:00Z', now, 0).toISOString()).toBe('2026-12-20T10:00:00.000Z');
   });
 
-  it('lehnt Vergangenheit, Muell und zu fernes Datum ab', () => {
+  it('rejects the past, junk and a date too far away', () => {
     expect(() => parseExpiry('2026-12-14T09:00:00Z', now, 0)).toThrow('future');
     expect(() => parseExpiry('2026-12-14T10:00:30Z', now, 0)).toThrow('future');
     expect(() => parseExpiry('morgen', now, 0)).toThrow('invalid');
     expect(() => parseExpiry('2027-12-14T10:00:00Z', now, 30)).toThrow('too far');
     expect(parseExpiry('2027-01-10T10:00:00Z', now, 30)).toBeInstanceOf(Date);
   });
+
+  it('allows the last permitted day without going beyond the limit', () => {
+    expect(parseExpiry('2027-01-13T22:59:59Z', now, 30).toISOString()).toBe('2027-01-13T10:00:00.000Z');
+  });
 });
 
 describe('Passwort', () => {
-  it('verlangt 8 Zeichen und hoechstens 72 Byte', () => {
+  it('requires 8 characters and at most 72 bytes', () => {
     expect(checkPasswordStrength('kurz')).toContain('at least 8');
     expect(checkPasswordStrength('langgenug')).toBeNull();
     expect(checkPasswordStrength('ä'.repeat(PASSWORD_MAX_BYTES))).toContain('too long');
@@ -79,7 +83,7 @@ describe('Passwort', () => {
 });
 
 describe('matchGuardTarget', () => {
-  it('erkennt die oeffentlichen Endpunkte', () => {
+  it('detects the public endpoints', () => {
     expect(matchGuardTarget('POST', '/api/shares/page-info', { pageId: 'p1' })).toEqual({
       kind: 'page', pageId: 'p1', shareId: undefined,
     });
@@ -89,14 +93,14 @@ describe('matchGuardTarget', () => {
     expect(matchGuardTarget('POST', '/api/shares/transclusion/lookup', { shareId: 's' })).toEqual({
       kind: 'share', shareId: 's', filterReferences: true,
     });
-    expect(matchGuardTarget('GET', '/api/files/public/abc/bild.png?jwt=x', {})).toEqual({ kind: 'file', fileId: 'abc' });
-    expect(matchGuardTarget('HEAD', '/api/files/public/abc/bild.png', {})).toEqual({ kind: 'file', fileId: 'abc' });
+    expect(matchGuardTarget('GET', '/api/files/public/:fileId/:fileName', {}, { fileId: 'abc' })).toEqual({ kind: 'file', fileId: 'abc' });
+    expect(matchGuardTarget('HEAD', '/api/files/public/:fileId/:fileName', {}, { fileId: 'abc' })).toEqual({ kind: 'file', fileId: 'abc' });
   });
 
-  it('ignoriert alles andere', () => {
+  it('ignores everything else', () => {
     expect(matchGuardTarget('POST', '/api/shares/create', {})).toBeNull();
     expect(matchGuardTarget('POST', '/api/shares', {})).toBeNull();
-    expect(matchGuardTarget('GET', '/api/files/abc/bild.png', {})).toBeNull();
+    expect(matchGuardTarget('GET', '/api/files/:fileId/:fileName', {}, { fileId: 'abc' })).toBeNull();
     expect(matchGuardTarget('GET', '/api/shares/info', { shareId: 's' })).toBeNull();
     expect(matchGuardTarget('POST', '/api/shares/tree', {})).toBeNull();
   });

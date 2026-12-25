@@ -67,7 +67,7 @@ export function sanitizePermissions(value: unknown): Permission[] {
 
 const cache = new Map<string, Role[]>();
 
-export function setWorkspaceRoles(workspaceId: string, stored: Role[]) {
+export function mergeStoredRoles(stored: Role[]): Role[] {
   const byKey = new Map(stored.map((r) => [r.key, r]));
   const roles: Role[] = [];
   for (const def of defaultRoles()) {
@@ -89,7 +89,11 @@ export function setWorkspaceRoles(workspaceId: string, stored: Role[]) {
   roles.sort((a, b) => a.position - b.position || a.name.localeCompare(b.name));
   const owner = roles.findIndex((r) => r.key === 'owner');
   if (owner > 0) roles.unshift(...roles.splice(owner, 1));
-  cache.set(workspaceId, roles);
+  return roles;
+}
+
+export function setWorkspaceRoles(workspaceId: string, stored: Role[]) {
+  cache.set(workspaceId, mergeStoredRoles(stored));
 }
 
 export function clearRoleCache() {

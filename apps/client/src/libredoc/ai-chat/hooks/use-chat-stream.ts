@@ -1,4 +1,3 @@
-// LibreDoc (AGPL-3.0).
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { sendChatMessage } from "../services/ai-chat-service";

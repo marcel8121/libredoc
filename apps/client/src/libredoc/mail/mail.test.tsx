@@ -17,6 +17,11 @@ vi.mock("@/lib/api-client", () => ({ default: { post: (...a: any[]) => post(...a
 beforeAll(() => {
   window.matchMedia ??= (media) =>
     ({ media, matches: false, onchange: null, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent: () => false }) as MediaQueryList;
+  window.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
 });
 
 const wrap = (ui: React.ReactNode) => {
@@ -32,17 +37,19 @@ const wrap = (ui: React.ReactNode) => {
 
 const status = (o: any = {}) => ({
   driver: "smtp", sends: true, ready: true, fromAddress: "libredoc@example.org", fromName: "LibreDoc", host: "mail.example.org", port: 587,
-  tls: "starttls-required", hasCredentials: true, blockedDomains: [], warnings: [], ...o,
+  tls: "starttls-required", hasCredentials: true, blockedDomains: [], warnings: [], managedByServer: false,
+  settings: { host: "mail.example.org", port: 587, encryption: "starttls", username: "svc", fromAddress: "libredoc@example.org", fromName: "LibreDoc", hasPassword: true },
+  ...o,
 });
 
-describe("Hinweis in den Benachrichtigungs-Einstellungen", () => {
+describe("Notice in the notification settings", () => {
   beforeEach(() => post.mockReset());
-  it("erscheint ohne Mailserver", async () => {
+  it("appears without a mail server", async () => {
     post.mockResolvedValue({ data: { available: false } });
     wrap(<MailUnavailableNotice />);
     expect(await screen.findByText(/does not send e-mails/)).toBeTruthy();
   });
-  it("erscheint nicht, wenn Versand moeglich ist", async () => {
+  it("does not appear when mail can be sent", async () => {
     post.mockResolvedValue({ data: { available: true } });
     wrap(<MailUnavailableNotice />);
     await waitFor(() => expect(post).toHaveBeenCalled());
@@ -50,28 +57,46 @@ describe("Hinweis in den Benachrichtigungs-Einstellungen", () => {
   });
 });
 
-describe("Seite E-Mail-Versand", () => {
+describe("Mail settings page", () => {
   beforeEach(() => { post.mockReset(); canSettings = true; });
 
-  it("zeigt Zustand ohne Zugangsdaten und sendet die Testmail", async () => {
+  it("shows the saved form and sends the test e-mail", async () => {
     post.mockImplementation(async (url: string) =>
       url.endsWith("/status") ? { data: status() } : { data: { sent: true } });
     wrap(<MailSettings />);
-    expect(await screen.findByText("mail.example.org:587")).toBeTruthy();
-    expect(screen.getByText("Encryption required (STARTTLS)")).toBeTruthy();
+    expect(((await screen.findByLabelText("Mail server")) as HTMLInputElement).value).toBe("mail.example.org");
     fireEvent.click(screen.getByText("Send test e-mail to me"));
     expect(await screen.findByText("Test e-mail sent. Check your inbox.")).toBeTruthy();
     expect(post).toHaveBeenCalledWith("/mail-settings/test");
   });
 
-  it("log-Treiber: Warnung, Testknopf gesperrt", async () => {
+  it("asks for the password again when the address changes, then saves", async () => {
+    post.mockResolvedValue({ data: status() });
+    wrap(<MailSettings />);
+    fireEvent.change(await screen.findByLabelText("Mail server"), { target: { value: "new.example.org" } });
+    expect(screen.getByText("The server address was changed. Enter the password again.")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "pw" } });
+    fireEvent.click(screen.getByText("Save"));
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith("/mail-settings/update", expect.objectContaining({ host: "new.example.org", port: 587, password: "pw" })));
+  });
+
+  it("is read-only when set by the server", async () => {
+    post.mockResolvedValue({ data: status({ managedByServer: true }) });
+    wrap(<MailSettings />);
+    expect(await screen.findByText("Set by the server configuration (.env)")).toBeTruthy();
+    expect((screen.getByLabelText("Mail server") as HTMLInputElement).disabled).toBe(true);
+    expect(screen.queryByText("Save")).toBeNull();
+  });
+
+  it("log driver: warning, test button disabled", async () => {
     post.mockResolvedValue({ data: status({ driver: "log", sends: false, ready: false, host: null, port: null, tls: null, fromAddress: null, warnings: ["log-driver"] }) });
     wrap(<MailSettings />);
     expect(await screen.findByText(WARNINGS["log-driver"].text)).toBeTruthy();
     expect((screen.getByText("Send test e-mail to me").closest("button") as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it("zeigt Fehler des Mailservers", async () => {
+  it("shows mail server errors", async () => {
     post.mockImplementation(async (url: string) =>
       url.endsWith("/status") ? { data: status() } : { data: { sent: false, reason: "failed", error: "Invalid login: 535" } });
     wrap(<MailSettings />);
@@ -80,7 +105,7 @@ describe("Seite E-Mail-Versand", () => {
     expect(screen.getByText("The mail server did not accept the e-mail.")).toBeTruthy();
   });
 
-  it("ohne Recht kein Abruf", async () => {
+  it("does not fetch without permission", async () => {
     canSettings = false;
     wrap(<MailSettings />);
     await new Promise((r) => setTimeout(r, 50));

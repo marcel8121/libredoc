@@ -51,7 +51,7 @@ function build(dbResults: any[], over: Record<string, any> = {}) {
 }
 
 describe('CardFilesService', () => {
-  it('lädt die Datei auf die Seite der Datenbank, ordnet sie der Karte zu und protokolliert nur Größe und Endung', async () => {
+  it('uploads the file to the database page, assigns it to the card and logs only size and extension', async () => {
     const { service, attachments, audit, calls } = build([{ n: '0' }, { id: ROW }, { n: '0' }, { n: '0' }, undefined]);
     const res = await service.add({ file: { fake: true }, user, workspace: ws, page, rowId: ROW });
     expect(attachments.uploadFile).toHaveBeenCalledWith(expect.objectContaining({ pageId: 'p1', spaceId: 's1', userId: 'u1', workspaceId: 'w1', type: 'file' }));
@@ -62,19 +62,19 @@ describe('CardFilesService', () => {
     expect(logged).not.toContain('Plan');
   });
 
-  it('der Dateiname wird in der Adresse kodiert', async () => {
+  it('the file name is encoded in the address', async () => {
     const { service } = build([{ n: '0' }, { id: ROW }, { n: '0' }, { n: '0' }, undefined], { attachments: { uploadFile: jest.fn().mockResolvedValue({ attachment: { ...stored, fileName: 'a b/c?.pdf' } }) } });
     const res = await service.add({ file: {}, user, workspace: ws, page, rowId: ROW });
     expect(res.url).toBe('/api/files/a1/a%20b%2Fc%3F.pdf');
   });
 
-  it('die Grenze pro Karte gilt, bevor etwas hochgeladen wird', async () => {
+  it('the per-card limit applies before anything is uploaded', async () => {
     const { service, attachments } = build([{ n: String(MAX_FILES_PER_ROW) }]);
     await expect(service.add({ file: {}, user, workspace: ws, page, rowId: ROW })).rejects.toBeInstanceOf(BadRequestException);
     expect(attachments.uploadFile).not.toHaveBeenCalled();
   });
 
-  it('scheitert die Zuordnung (Grenze, Zeile inzwischen gelöscht), wird die Datei wieder entfernt', async () => {
+  it('if the assignment fails (limit, row since deleted), the file is removed again', async () => {
     const full = build([{ n: '0' }, { id: ROW }, { n: String(MAX_FILES_PER_ROW) }]);
     await expect(full.service.add({ file: {}, user, workspace: ws, page, rowId: ROW })).rejects.toBeInstanceOf(BadRequestException);
     expect(full.attachments.deleteAttachment).toHaveBeenCalledWith(stored);
@@ -89,7 +89,7 @@ describe('CardFilesService', () => {
     expect(perPage.attachments.deleteAttachment).toHaveBeenCalled();
   });
 
-  it('entfernen: eigene Datei mit Leserecht, fremde nur mit Bearbeitungsrecht; Datei und Zuordnung verschwinden', async () => {
+  it('remove: own file with read rights, others only with edit rights; file and assignment disappear', async () => {
     const own = build([{ id: 'l1', creatorId: 'u1' }, undefined]);
     await expect(own.service.remove(user, page, 'a1')).resolves.toEqual({ deleted: 1 });
     expect(own.access.validateCanView).toHaveBeenCalled();
@@ -101,19 +101,19 @@ describe('CardFilesService', () => {
     expect(foreign.attachments.deleteAttachment).not.toHaveBeenCalled();
   });
 
-  it('ohne Leserecht kein Hinweis, ob es die Datei gibt (Recht vor Nachschlagen)', async () => {
+  it('without read rights no hint whether the file exists (rights before lookup)', async () => {
     const { service, calls } = build([{ id: 'l1', creatorId: 'u1' }], { access: { validateCanView: jest.fn().mockRejectedValue(new ForbiddenException()) } });
     await expect(service.remove(user, page, 'a1')).rejects.toBeInstanceOf(ForbiddenException);
     expect(calls.some((c) => c.fn === 'selectFrom')).toBe(false);
   });
 
-  it('eine Datei, die nicht zu dieser Datenbank gehört, ist nicht auffindbar', async () => {
+  it('a file that does not belong to this database cannot be found', async () => {
     const { service, attachments } = build([undefined]);
     await expect(service.remove(user, page, 'a9')).rejects.toBeInstanceOf(NotFoundException);
     expect(attachments.deleteAttachment).not.toHaveBeenCalled();
   });
 
-  it('Zeilen löschen: sperrt zuerst, löscht Zuordnungen, Zeilen und Datei-Einträge in einer Transaktion und meldet die Pfade', async () => {
+  it('delete rows: locks first, deletes assignments, rows and file entries in one transaction and reports the paths', async () => {
     const { service, calls } = build([[{ id: 'r1' }], [{ attachmentId: 'a1' }, { attachmentId: 'a2' }], { numDeletedRows: 2n }, [{ filePath: 'x/1' }, { filePath: 'x/2' }]]);
     const res = await service.deleteRows('p1', ['r1', 'r2']);
     expect(res).toEqual({ deleted: 2, filePaths: ['x/1', 'x/2'] });
@@ -121,13 +121,13 @@ describe('CardFilesService', () => {
     expect(order).toEqual(['baseRows', 'forUpdate', 'libredocBaseRowAttachments', 'baseRows', 'attachments']);
   });
 
-  it('Zeilen ohne Dateien: kein Zugriff auf die Anhangstabelle', async () => {
+  it('rows without files: no access to the attachment table', async () => {
     const { service, calls } = build([[{ id: 'r1' }], [], { numDeletedRows: 1n }]);
     expect(await service.deleteRows('p1', ['r1'])).toEqual({ deleted: 1, filePaths: [] });
     expect(calls.filter((c) => c.fn === 'deleteFrom').map((c) => c.args[0])).toEqual(['libredocBaseRowAttachments', 'baseRows']);
   });
 
-  it('Speicher aufräumen: ein Fehler stoppt den Rest nicht und das Protokoll nennt nur den Pfad', async () => {
+  it('clean up storage: an error does not stop the rest and the log names only the path', async () => {
     const { service, storage } = build([]);
     storage.delete.mockRejectedValueOnce(new Error('Speicher weg'));
     await service.removeFromStorage(['x/1', 'x/2']);

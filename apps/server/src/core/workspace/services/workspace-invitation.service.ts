@@ -120,7 +120,7 @@ export class WorkspaceInvitationService {
   async getInvitationTokenById(invitationId: string, workspaceId: string) {
     const invitation = await this.db
       .selectFrom('workspaceInvitations')
-      .select(['id', 'email', 'role', 'token', 'expiresAt'])
+      .select(['id', 'email', 'role', 'token', 'expiresAt', 'groupIds'])
       .where('id', '=', invitationId)
       .where('workspaceId', '=', workspaceId)
       .executeTakeFirst();
@@ -417,9 +417,20 @@ export class WorkspaceInvitationService {
     return { authToken };
   }
 
+  private assertMayHandle(
+    authUser: User,
+    invitation: Pick<WorkspaceInvitation, 'role' | 'groupIds'>,
+  ) {
+    if (cannotAssignRole(authUser, invitation.role)) {
+      throw new ForbiddenException();
+    }
+    assertGroupRolesAssignable(authUser, invitation.groupIds);
+  }
+
   async resendInvitation(
     invitationId: string,
     workspace: Workspace,
+    authUser: User,
   ): Promise<void> {
     const invitation = await this.db
       .selectFrom('workspaceInvitations')
@@ -431,6 +442,7 @@ export class WorkspaceInvitationService {
     if (!invitation) {
       throw new BadRequestException('Invitation not found');
     }
+    this.assertMayHandle(authUser, invitation);
 
     const token = await this.renewInvitation(invitation, workspace.id);
 
@@ -487,13 +499,15 @@ export class WorkspaceInvitationService {
   async revokeInvitation(
     invitationId: string,
     workspaceId: string,
+    authUser: User,
   ): Promise<void> {
     const invitation = await this.db
       .selectFrom('workspaceInvitations')
-      .select(['id', 'email', 'role', 'message'])
+      .select(['id', 'email', 'role', 'message', 'groupIds'])
       .where('id', '=', invitationId)
       .where('workspaceId', '=', workspaceId)
       .executeTakeFirst();
+    if (invitation) this.assertMayHandle(authUser, invitation);
 
     await this.db
       .deleteFrom('workspaceInvitations')
@@ -520,11 +534,13 @@ export class WorkspaceInvitationService {
   async getInvitationLinkById(
     invitationId: string,
     workspace: Workspace,
+    authUser: User,
   ): Promise<string> {
     const invitation = await this.getInvitationTokenById(
       invitationId,
       workspace.id,
     );
+    this.assertMayHandle(authUser, invitation);
     let inviteToken = invitation.token;
 
     // instances without SMTP rely on this link, so it renews an expired invite

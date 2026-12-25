@@ -31,6 +31,7 @@ import {
   AUDIT_SERVICE,
   IAuditService,
 } from '../../integrations/audit/audit.service';
+import { asAuditEvent, LibredocAuditEvent } from './libredoc-audit-events';
 import { AuditEvent, AuditResource } from '../../common/events/audit-events';
 import { hasPermission } from '../roles/role-store';
 import {
@@ -139,6 +140,14 @@ export class AuditLogController {
     if (to) q = q.where('a.createdAt', '<=', to);
 
     const rows = await q.execute();
+    this.auditService.log({
+      event: asAuditEvent(LibredocAuditEvent.AUDIT_LOG_VIEWED),
+      resourceType: AuditResource.WORKSPACE,
+      resourceId: user.workspaceId,
+      metadata: {
+        filters: Object.keys(dto).filter((k) => k !== 'limit' && dto[k]),
+      },
+    });
     const hasMore = rows.length > limit;
     const items = rows.slice(0, limit).map((r) => ({
       id: r.id,

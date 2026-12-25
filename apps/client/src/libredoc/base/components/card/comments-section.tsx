@@ -1,4 +1,3 @@
-// LibreDoc (AGPL-3.0).
 import { useState } from "react";
 import { useAtomValue } from "jotai";
 import { ActionIcon, Button, Group, Stack, Text, Textarea } from "@mantine/core";

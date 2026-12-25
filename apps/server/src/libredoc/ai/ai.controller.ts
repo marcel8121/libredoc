@@ -1,4 +1,3 @@
-// LibreDoc (AGPL-3.0).
 import { Body, Controller, HttpCode, HttpStatus, Logger, Post, Req, Res, UseGuards } from '@nestjs/common';
 import { SkipThrottle, Throttle } from '@nestjs/throttler';
 import { FastifyReply, FastifyRequest } from 'fastify';
@@ -10,7 +9,7 @@ import { RequireSessionAuth } from '../../common/decorators/require-session-auth
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { ALL_NAMED_THROTTLERS_SKIPPED, AI_CHAT_THROTTLER } from '../../integrations/throttle/throttler-names';
 import { UserThrottlerGuard } from '../../integrations/throttle/user-throttler.guard';
-import { AiGenerateDto, UpdateAiSettingsDto } from './ai.dto';
+import { AiGenerateDto, UpdateAiConnectionDto, UpdateAiSettingsDto } from './ai.dto';
 import { AiProviderError, AiService } from './ai.service';
 
 export const AI_STREAM_ERROR = '\u0000LIBREDOC_AI_ERROR:';
@@ -43,6 +42,27 @@ export class AiController {
   @Post('settings/update')
   update(@AuthUser() user: User, @AuthWorkspace() workspace: Workspace, @Body() dto: UpdateAiSettingsDto) {
     return this.ai.updateSettings(user, workspace, dto);
+  }
+
+  @SkipThrottle({ [AI_CHAT_THROTTLER]: true })
+  @HttpCode(HttpStatus.OK)
+  @Post('settings/connection')
+  saveConnection(@AuthUser() user: User, @AuthWorkspace() workspace: Workspace, @Body() dto: UpdateAiConnectionDto) {
+    return this.ai.saveConnection(user, workspace, dto);
+  }
+
+  @SkipThrottle({ [AI_CHAT_THROTTLER]: true })
+  @HttpCode(HttpStatus.OK)
+  @Post('settings/connection/remove')
+  removeConnection(@AuthUser() user: User, @AuthWorkspace() workspace: Workspace) {
+    return this.ai.removeConnection(user, workspace);
+  }
+
+  @SkipThrottle({ [AI_CHAT_THROTTLER]: true })
+  @HttpCode(HttpStatus.OK)
+  @Post('settings/test')
+  test(@AuthUser() user: User, @AuthWorkspace() workspace: Workspace) {
+    return this.ai.testConnection(user, workspace);
   }
 
   @Throttle({ [AI_CHAT_THROTTLER]: { limit: 20, ttl: 60_000 } })

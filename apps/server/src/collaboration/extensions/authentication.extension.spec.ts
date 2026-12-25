@@ -10,9 +10,15 @@ const READ_ACCESS = JSON.stringify({ type: 'page.permissions', access: 'read' })
 // other values findById resolves to page_1, like a slug id or an uppercase uuid
 const PAGE_1_ALIASES: Record<string, string> = { slug_1: 'page_1', PAGE_1: 'page_1' };
 
-function makeConnection(userId: string) {
+const SESSIONS: Record<string, any> = {
+  live: { userId: 'user_1', workspaceId: 'ws_1', lastActiveAt: new Date() },
+  idle: { userId: 'user_1', workspaceId: 'ws_1', lastActiveAt: new Date(0) },
+  foreign: { userId: 'user_2', workspaceId: 'ws_1', lastActiveAt: new Date() },
+};
+
+function makeConnection(userId: string, sessionId?: string) {
   return {
-    context: { user: { id: userId, workspaceId: 'ws_1' } },
+    context: { user: { id: userId, workspaceId: 'ws_1' }, sessionId },
     readOnly: false,
     close: jest.fn(),
     sendStateless: jest.fn(),
@@ -39,7 +45,10 @@ async function makeExtension(
     })),
   };
   const extension = new AuthenticationExtension(
-    { verifyJwt: jest.fn(async (token: string) => ({ sub: token, workspaceId: 'ws_1' })) } as any,
+    { verifyJwt: jest.fn(async (token: string) => {
+      const [sub, sessionId] = token.split('/');
+      return { sub, workspaceId: 'ws_1', sessionId };
+    }) } as any,
     {
       findById: jest.fn(async (id: string) => {
         if (id === 'user_broken') throw new Error('db down');
@@ -61,6 +70,7 @@ async function makeExtension(
     spaceMemberRepo as any,
     pagePermissionRepo as any,
     { getOrThrow: () => ({ duplicate: () => subscriber }) } as any,
+    { findActiveById: jest.fn(async (id: string) => SESSIONS[id]) } as any,
   );
   const instance = {
     documents: new Map(
@@ -253,6 +263,40 @@ describe('AuthenticationExtension onAuthenticate', () => {
         } as any),
       ).rejects.toThrow(NotFoundException);
       expect(spaceMemberRepo.getUserSpaceRoles).not.toHaveBeenCalled();
+    },
+  );
+});
+
+describe('AuthenticationExtension sessions', () => {
+  const open = (extension: AuthenticationExtension, token: string) =>
+    extension.onAuthenticate({
+      documentName: 'page.page_1',
+      token,
+      connectionConfig: { readOnly: false },
+    } as any);
+
+  it('refuses tokens whose session has ended', async () => {
+    const { extension } = await makeExtension({ user_1: WRITER });
+    await expect(open(extension, 'user_1/live')).resolves.toMatchObject({ sessionId: 'live' });
+    for (const id of ['ended', 'idle', 'foreign']) {
+      await expect(open(extension, `user_1/${id}`)).rejects.toThrow(UnauthorizedException);
+    }
+  });
+
+  it.each([{ userIds: ['user_1'] }, { sessionIds: ['ended'] }])(
+    'closes only the connections of the ended session (%j)',
+    async (recheck) => {
+      const ended = makeConnection('user_1', 'ended');
+      const live = makeConnection('user_1', 'live');
+      const { extension } = await makeExtension(
+        { user_1: WRITER },
+        { 'page.page_1': [ended, live] },
+      );
+      await extension.recheckAccess(recheck);
+      expect(ended.close).toHaveBeenCalledWith(Forbidden);
+      expect(ended.sendStateless).toHaveBeenCalledWith(READ_ACCESS);
+      expect(live.close).not.toHaveBeenCalled();
+      expect(live.readOnly).toBe(false);
     },
   );
 });

@@ -20,7 +20,7 @@ beforeEach(() => {
 });
 
 describe("useChatStream", () => {
-  it("sammelt Frage, Quellen und Antwort und meldet das neue Gespräch", async () => {
+  it("collects question, sources and answer and reports the new conversation", async () => {
     send.mockImplementation(async (_p, onEvent) => {
       onEvent({ type: "chat_created", chatId: "c1" });
       onEvent({ type: "sources", sources: [source] });
@@ -43,7 +43,7 @@ describe("useChatStream", () => {
     expect(result.current.messages[1].metadata?.sources).toEqual([source]);
   });
 
-  it("Rückfragen gehen in dasselbe Gespräch", async () => {
+  it("follow-up questions go into the same conversation", async () => {
     send.mockImplementation(async (_p, onEvent) => {
       onEvent({ type: "chat_created", chatId: "c1" });
       onEvent({ type: "content", text: "ok" });
@@ -56,32 +56,32 @@ describe("useChatStream", () => {
     expect(result.current.messages).toHaveLength(4);
   });
 
-  it("lädt ein in dieser Sitzung entstandenes Gespräch nicht vom Server nach (würde die Anzeige überschreiben)", async () => {
+  it("does not reload a conversation created in this session from the server (it would overwrite the display)", async () => {
     send.mockImplementation(async (_p, onEvent) => {
       onEvent({ type: "chat_created", chatId: "c1" });
       onEvent({ type: "content", text: "lokal" });
     });
     const { result, rerender } = renderHook(({ chatId }) => useChatStream({ chatId }), { wrapper, initialProps: { chatId: undefined as string | undefined } });
     await act(() => result.current.sendMessage("Frage"));
-    rerender({ chatId: "c1" }); // Adresse folgt dem neuen Gespräch
+    rerender({ chatId: "c1" });
     act(() => result.current.hydrateFromServer("c1", []));
     expect(result.current.messages).toHaveLength(2);
   });
 
-  it("zeigt beim Öffnen eines anderen Gesprächs dessen Nachrichten und verwirft die alten", async () => {
+  it("shows the messages when another conversation is opened and discards the old ones", async () => {
     const { result, rerender } = renderHook(({ chatId }) => useChatStream({ chatId }), { wrapper, initialProps: { chatId: "a" as string | undefined } });
     const msg = (id: string) => ({ id, chatId: "b", role: "user" as const, content: id, metadata: null, createdAt: "" });
     act(() => result.current.hydrateFromServer("a", [msg("alt")]));
     expect(result.current.messages).toHaveLength(1);
     rerender({ chatId: "b" });
     await waitFor(() => expect(result.current.messages).toHaveLength(0));
-    act(() => result.current.hydrateFromServer("a", [msg("spät")])); // Antwort für das alte Gespräch kommt zu spät
+    act(() => result.current.hydrateFromServer("a", [msg("spät")]));
     expect(result.current.messages).toHaveLength(0);
     act(() => result.current.hydrateFromServer("b", [msg("neu")]));
     expect(result.current.messages.map((m) => m.content)).toEqual(["neu"]);
   });
 
-  it("zeigt Fehler an und behält schon empfangenen Text", async () => {
+  it("shows errors and keeps text already received", async () => {
     send.mockImplementation(async (_p, onEvent) => {
       onEvent({ type: "content", text: "Anfang" });
       onEvent({ type: "error", message: "Der Dienst ist nicht erreichbar" });
@@ -92,7 +92,7 @@ describe("useChatStream", () => {
     expect(result.current.messages[1].content).toBe("Anfang");
   });
 
-  it("Fehler vor dem Strom (z. B. 403) erscheinen als Meldung", async () => {
+  it("errors before the stream (e.g. 403) appear as a message", async () => {
     send.mockRejectedValue(new Error("The AI chat is turned off"));
     const { result } = renderHook(() => useChatStream(), { wrapper });
     await act(() => result.current.sendMessage("Frage"));
@@ -100,7 +100,7 @@ describe("useChatStream", () => {
     expect(result.current.isStreaming).toBe(false);
   });
 
-  it("Stopp bricht ab, ohne Fehler, und behält den Teiltext", async () => {
+  it("stop aborts without an error and keeps the partial text", async () => {
     send.mockImplementation(
       (_p, onEvent, signal: AbortSignal) =>
         new Promise<void>((_resolve, reject) => {
@@ -121,7 +121,7 @@ describe("useChatStream", () => {
     expect(result.current.messages[1].content).toBe("Teil");
   });
 
-  it("zwei Fragen gleichzeitig gehen nicht, leere Fragen werden nicht gesendet", async () => {
+  it("two questions at once are not sent, empty questions are not sent", async () => {
     send.mockImplementation(() => new Promise(() => {}));
     const { result } = renderHook(() => useChatStream(), { wrapper });
     await act(() => result.current.sendMessage("   "));
@@ -131,7 +131,7 @@ describe("useChatStream", () => {
     expect(send).toHaveBeenCalledTimes(1);
   });
 
-  it("neues Gespräch (startNew) beginnt ohne die alte Kennung", async () => {
+  it("a new conversation (startNew) starts without the old identifier", async () => {
     send.mockImplementation(async (_p, onEvent) => {
       onEvent({ type: "chat_created", chatId: "c1" });
       onEvent({ type: "content", text: "ok" });

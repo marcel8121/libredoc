@@ -20,17 +20,19 @@ function codeFor(secret: string, at = Date.now()) {
   }).generate({ timestamp: at });
 }
 
-function makeCache() {
-  const store = new Map<string, unknown>();
+function makeAttempts() {
+  const counts = new Map<string, number>();
+  const takeAttempt = async (key: string, max: number) => {
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+    return counts.get(key) <= max;
+  };
   return {
-    get: async (k: string) => store.get(k),
-    set: async (k: string, v: unknown) => void store.set(k, v),
-    del: async (k: string) => void store.delete(k),
-    store,
+    takeAttempt,
+    claimOnce: (key: string) => takeAttempt(key, 1),
+    clearAttempts: async (key: string) => void counts.delete(key),
   };
 }
 
-/** Minimaler Kysely-Ersatz: eine Zeile in userMfa, Update/Delete werden aufgezeichnet. */
 function makeDb(row: any, listRows: any[] = []) {
   const calls: any = { updates: [], deletes: 0 };
   const chain = (kind: string) => {
@@ -67,7 +69,6 @@ function makeDb(row: any, listRows: any[] = []) {
 }
 
 function build(row: any, opts: { actor?: any; target?: any; canManage?: boolean; listRows?: any[] } = {}) {
-  const cache = makeCache();
   const db = makeDb(row, opts.listRows);
   const audit = { log: jest.fn(), logWithContext: jest.fn(), setActorId: jest.fn() };
   const userRepo = {
@@ -77,6 +78,8 @@ function build(row: any, opts: { actor?: any; target?: any; canManage?: boolean;
     createForUser: () => ({ cannot: () => opts.canManage === false }),
   };
   const loginGuard = {
+    ...makeAttempts(),
+    lockedError: () => new Error('locked'),
     assertNotLocked: jest.fn(),
     registerFailure: jest.fn().mockResolvedValue({ failures: 1, justLocked: false }),
     registerSuccess: jest.fn(),
@@ -89,12 +92,11 @@ function build(row: any, opts: { actor?: any; target?: any; canManage?: boolean;
     {} as any,
     { getAppSecret: () => APP } as any,
     ability as any,
-    cache as any,
     audit as any,
     loginGuard as any,
     sessionAdmin as any,
   );
-  return { service, sessionAdmin, cache, db, audit, loginGuard };
+  return { service, sessionAdmin, db, audit, loginGuard };
 }
 
 const user = { id: 'u1', workspaceId: WS, role: 'member', email: 'a@b.c' } as any;
@@ -156,6 +158,40 @@ describe('MfaService', () => {
       ).rejects.toThrow(/Too many failed attempts/);
     });
 
+    it('does not let parallel requests share one attempt', async () => {
+      const row = {
+        id: 'r',
+        userId: 'u1',
+        secret: encryptTotpSecret(generateTotpSecret(), APP),
+        isEnabled: true,
+        backupCodes: [],
+      };
+      const { service } = build(row);
+      const results = await Promise.allSettled(
+        Array.from({ length: 40 }, () => service.disable(user, workspace, '000000')),
+      );
+      const checked = results.filter((r: any) => /Invalid/.test(r.reason?.message));
+      expect(checked).toHaveLength(MAX_FAILED_ATTEMPTS);
+    });
+
+    it('accepts a code only once when it is sent twice at the same time', async () => {
+      const secret = generateTotpSecret();
+      const row = {
+        id: 'r',
+        userId: 'u1',
+        secret: encryptTotpSecret(secret, APP),
+        isEnabled: true,
+        backupCodes: [],
+      };
+      const { service } = build(row);
+      const code = codeFor(secret);
+      const results = await Promise.allSettled([
+        service.disable(user, workspace, code),
+        service.disable(user, workspace, code),
+      ]);
+      expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    });
+
     it('accepts a backup code and removes it', async () => {
       const secret = generateTotpSecret();
       const backup = 'abcde-fghjk';
@@ -179,7 +215,7 @@ describe('MfaService', () => {
         secret: encryptTotpSecret(generateTotpSecret(), APP),
         isEnabled: true,
         backupCodes: [hashBackupCode(backup, APP)],
-        __updatable: false, // das Update trifft keine Zeile mehr
+        __updatable: false,
       };
       const { service } = build(row);
       await expect(service.disable(user, workspace, backup)).rejects.toThrow(
@@ -239,7 +275,6 @@ describe('MfaService', () => {
       const codes = await service.enable(user, workspace, codeFor(secret));
       expect(codes).toHaveLength(10);
       expect(db.calls.updates[0].isEnabled).toBe(true);
-      // gespeichert werden nur Hashes, nie die Klartext-Codes
       expect(db.calls.updates[0].backupCodes).toHaveLength(10);
       for (const c of codes) {
         expect(db.calls.updates[0].backupCodes).not.toContain(c);

@@ -6,6 +6,7 @@ export type CollabAccessRecheck = {
   userIds?: string[];
   pageIds?: string[];
   spaceIds?: string[];
+  sessionIds?: string[];
 };
 
 @Injectable()
@@ -18,7 +19,8 @@ export class CollabAccessService {
     if (
       !recheck.userIds?.length &&
       !recheck.pageIds?.length &&
-      !recheck.spaceIds?.length
+      !recheck.spaceIds?.length &&
+      !recheck.sessionIds?.length
     ) {
       return;
     }

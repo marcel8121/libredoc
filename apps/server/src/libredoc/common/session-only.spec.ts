@@ -1,6 +1,5 @@
 import 'reflect-metadata';
 
-// openid-client ist ein reines ESM-Paket; für die Metadaten-Prüfung wird es nicht gebraucht.
 jest.mock('openid-client', () => ({}));
 
 import { GUARDS_METADATA } from '@nestjs/common/constants';
@@ -22,10 +21,6 @@ import { MailSettingsController } from '../mail/mail-settings.controller';
 import { SubjectReportController } from '../privacy/subject-report.controller';
 import { ShareGuardController } from '../share-guard/share-guard.controller';
 
-/**
- * Härtung: Alle Verwaltungsendpunkte (mit JwtAuthGuard) verlangen eine echte Sitzung, keinen API-Schlüssel.
- * Wer einen neuen Endpunkt in diesen Controllern anlegt, bekommt hier einen Fehler, wenn @RequireSessionAuth() fehlt.
- */
 const CONTROLLERS: any[] = [
   ApiKeyController,
   AuditLogController,
@@ -47,7 +42,7 @@ const CONTROLLERS: any[] = [
 const usesJwtGuard = (guards: any[] | undefined) =>
   (guards ?? []).includes(JwtAuthGuard);
 
-describe('Verwaltungsendpunkte sind nur mit Sitzung erreichbar', () => {
+describe('administration endpoints are only reachable with a session', () => {
   for (const controller of CONTROLLERS) {
     it(controller.name, () => {
       const classGuards = Reflect.getMetadata(GUARDS_METADATA, controller);

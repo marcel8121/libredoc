@@ -1,4 +1,4 @@
-# LibreDoc: Werkzeug-Image (Node + pnpm in den Versionen des Haupt-Dockerfile).
+# LibreDoc: tools image (Node + pnpm, same versions as the main Dockerfile).
 ARG NODE_IMAGE=node:26-slim
 FROM ${NODE_IMAGE}
 ARG PNPM_VERSION=12.21.0

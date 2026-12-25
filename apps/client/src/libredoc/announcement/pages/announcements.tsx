@@ -139,7 +139,11 @@ export default function AnnouncementSettings() {
       color: form.color,
       audience: form.audience,
       isDismissible: form.isDismissible,
-      ...(form.startsAt ? { startsAt: fromLocalInput(form.startsAt)! } : {}),
+      ...(form.startsAt
+        ? { startsAt: fromLocalInput(form.startsAt)! }
+        : editing
+          ? { startsAt: new Date().toISOString() }
+          : {}),
       endsAt: fromLocalInput(form.endsAt),
     };
     try {

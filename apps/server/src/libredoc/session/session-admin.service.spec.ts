@@ -25,7 +25,7 @@ const member: any = { id: 'm', workspaceId: WS, role: 'member' };
 describe('SessionAdminService.revokeAllOf', () => {
   beforeEach(() => setWorkspaceRoles(WS, []));
 
-  it('beendet Sitzungen, trennt Verbindungen und schreibt Audit', async () => {
+  it('ends sessions, disconnects connections and writes audit', async () => {
     const { svc, sessions, ws, collab, audit } = build({ id: 't', workspaceId: WS, role: 'member' });
     const res = await svc.revokeAllOf(admin, workspace, 't');
     expect(res).toEqual({ revoked: 2 });
@@ -37,13 +37,13 @@ describe('SessionAdminService.revokeAllOf', () => {
     );
   });
 
-  it('ohne Recht "members" nicht', async () => {
+  it('not without the "members" right', async () => {
     const { svc, sessions } = build({ id: 't', workspaceId: WS, role: 'member' });
     await expect(svc.revokeAllOf(member, workspace, 't')).rejects.toThrow(ForbiddenException);
     expect(sessions.revokeByUserId).not.toHaveBeenCalled();
   });
 
-  it('nicht fuer Personen mit gleichem oder hoeherem Rang', async () => {
+  it('not for people with equal or higher rank', async () => {
     for (const role of ['owner', 'admin']) {
       const { svc, sessions } = build({ id: 't', workspaceId: WS, role });
       await expect(svc.revokeAllOf(admin, workspace, 't')).rejects.toThrow(/equal to or above/);
@@ -51,12 +51,12 @@ describe('SessionAdminService.revokeAllOf', () => {
     }
   });
 
-  it('Besitzer darf alle', async () => {
+  it('the owner may do everything', async () => {
     const { svc } = build({ id: 't', workspaceId: WS, role: 'admin' });
     await expect(svc.revokeAllOf(owner, workspace, 't')).resolves.toEqual({ revoked: 2 });
   });
 
-  it('nicht fuer sich selbst, nicht fuer Unbekannte oder Geloeschte', async () => {
+  it('not for oneself, not for unknown or deleted users', async () => {
     const own = build({ id: 'a', workspaceId: WS, role: 'admin' });
     await expect(own.svc.revokeAllOf(admin, workspace, 'a')).rejects.toThrow(ForbiddenException);
     await expect(build(undefined).svc.revokeAllOf(admin, workspace, 'x')).rejects.toThrow(NotFoundException);

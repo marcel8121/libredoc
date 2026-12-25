@@ -25,12 +25,13 @@ import { PagePermissionController } from './page-permission/page-permission.cont
 import { PagePermissionService } from './page-permission/page-permission.service';
 import { SessionModule } from '../core/session/session.module';
 import { TokenModule } from '../core/auth/token.module';
-import { APP_GUARD } from '@nestjs/core';
+import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { ShareModule } from '../core/share/share.module';
 import { PageModule } from '../core/page/page.module';
 import { ShareGuardController } from './share-guard/share-guard.controller';
 import { ShareGuardService } from './share-guard/share-guard.service';
 import { ShareGuardGuard } from './share-guard/share-guard.guard';
+import { ShareGuardInterceptor } from './share-guard/share-guard.interceptor';
 import { AnnouncementController } from './announcement/announcement.controller';
 import { AnnouncementService } from './announcement/announcement.service';
 import { SessionAdminController } from './session/session-admin.controller';
@@ -46,6 +47,7 @@ import { BaseCsvService } from './base/base-csv.service';
 import { BaseFormulaRefreshService } from './base/base-formula-refresh.service';
 import { AiController } from './ai/ai.controller';
 import { AiService } from './ai/ai.service';
+import { SystemSettingsStore } from './system-settings/system-settings.store';
 import { AiChatController } from './ai/chat/ai-chat.controller';
 import { AiChatService } from './ai/chat/ai-chat.service';
 import { MailSettingsController } from './mail/mail-settings.controller';
@@ -54,6 +56,9 @@ import { SubjectReportController } from './privacy/subject-report.controller';
 import { SubjectReportService } from './privacy/subject-report.service';
 import { DocxExportController } from './docx-export/docx-export.controller';
 import { DocxExportService } from './docx-export/docx-export.service';
+import { SecretRotationService } from './secret-rotation/secret-rotation.service';
+import { UpdateCheckController } from './update-check/update-check.controller';
+import { UpdateCheckService } from './update-check/update-check.service';
 
 @Module({
   imports: [SessionModule, TokenModule, SpaceModule, GroupModule, AuthModule, ShareModule, PageModule, AttachmentModule],
@@ -77,9 +82,11 @@ import { DocxExportService } from './docx-export/docx-export.service';
     MailSettingsController,
     BaseController,
     BaseCardController,
+    UpdateCheckController,
   ],
   providers: [
     StorageCheckService,
+    SecretRotationService,
     RoleService,
     MfaService,
     LoginGuardService,
@@ -92,6 +99,7 @@ import { DocxExportService } from './docx-export/docx-export.service';
     PagePermissionService,
     ShareGuardService,
     DocxExportService,
+    SystemSettingsStore,
     AiService,
     AiChatService,
     AnnouncementService,
@@ -104,7 +112,9 @@ import { DocxExportService } from './docx-export/docx-export.service';
     CardFilesService,
     BaseCsvService,
     BaseFormulaRefreshService,
+    UpdateCheckService,
     { provide: APP_GUARD, useClass: ShareGuardGuard },
+    { provide: APP_INTERCEPTOR, useClass: ShareGuardInterceptor },
   ],
 })
 export class LibredocModule {}

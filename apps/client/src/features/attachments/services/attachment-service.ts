@@ -97,7 +97,6 @@ export async function uploadIcon(
   }
 }
 
-/** Verstaendliche Meldung zu einem fehlgeschlagenen Bild-Upload (der Server nennt Details nur im Protokoll). */
 export function uploadErrorText(err: unknown): string {
   const status = (err as any)?.response?.status;
   if (status === 413) return i18n.t("The image is too large.");

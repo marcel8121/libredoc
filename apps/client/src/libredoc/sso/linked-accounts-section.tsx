@@ -7,10 +7,10 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
 import { useWorkspacePublicDataQuery } from "@/features/workspace/queries/workspace-query.ts";
-import { listLinkedAccounts, ssoLoginUrl, unlinkAccount } from "./sso-service";
+import { knownSsoError, listLinkedAccounts, ssoLoginUrl, unlinkAccount } from "./sso-service";
 
 export function LinkedAccountsSection() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const [params] = useSearchParams();
   const { data: workspace } = useWorkspacePublicDataQuery();
@@ -18,7 +18,7 @@ export function LinkedAccountsSection() {
   const providers = (workspace?.authProviders ?? []).filter((p) => p.type === "oidc");
 
   useEffect(() => {
-    const error = params.get("ssoError");
+    const error = knownSsoError(params.get("ssoError"), i18n.exists.bind(i18n));
     if (params.get("ssoLinked")) {
       notifications.show({ message: t("Account connected") });
     } else if (error) {

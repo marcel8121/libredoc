@@ -7,7 +7,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { assertPasswordPolicy } from '../../../libredoc/security/password-policy';
-import { LoginDto } from '../dto/login.dto';
+import { isDirectoryAccount } from '../../../libredoc/directory/provider-trust';
 import { CreateUserDto } from '../dto/create-user.dto';
 import { TokenService } from './token.service';
 import { SessionService } from '../../session/session.service';
@@ -21,7 +21,6 @@ import {
   isUserDisabled,
   nanoIdGen,
 } from '../../../common/helpers';
-import { throwIfEmailNotVerified } from '../auth.util';
 import { ChangePasswordDto } from '../dto/change-password.dto';
 import { MailService } from '../../../integrations/mail/mail.service';
 import ChangePasswordEmail from '@docmost/transactional/emails/change-password-email';
@@ -65,47 +64,6 @@ export class AuthService {
     @Inject(AUDIT_SERVICE) private readonly auditService: IAuditService,
     private wsService: WsService,
   ) {}
-
-  async login(loginDto: LoginDto, workspaceId: string) {
-    const user = await this.userRepo.findByEmail(loginDto.email, workspaceId, {
-      includePassword: true,
-    });
-
-    const errorMessage = 'Email or password does not match';
-    if (!user || isUserDisabled(user)) {
-      throw new UnauthorizedException(errorMessage);
-    }
-
-    const isPasswordMatch = await comparePasswordHash(
-      loginDto.password,
-      user.password,
-    );
-
-    if (!isPasswordMatch) {
-      throw new UnauthorizedException(errorMessage);
-    }
-
-    throwIfEmailNotVerified({
-      isCloud: this.environmentService.isCloud(),
-      emailVerifiedAt: user.emailVerifiedAt,
-      email: user.email,
-      workspaceId,
-      appSecret: this.environmentService.getAppSecret(),
-    });
-
-    user.lastLoginAt = new Date();
-    await this.userRepo.updateLastLogin(user.id, workspaceId);
-
-    this.auditService.setActorId(user.id);
-    this.auditService.log({
-      event: AuditEvent.USER_LOGIN,
-      resourceType: AuditResource.USER,
-      resourceId: user.id,
-      metadata: { source: 'password' },
-    });
-
-    return this.sessionService.createSessionAndToken(user);
-  }
 
   async register(createUserDto: CreateUserDto, workspaceId: string) {
     const user = await this.signupService.signup(createUserDto, workspaceId);
@@ -193,6 +151,10 @@ export class AuthService {
     if (!user || isUserDisabled(user)) {
       return;
     }
+    // Their password lives in the directory, which may have locked them out
+    if (await isDirectoryAccount(this.db, user.id, workspace.id)) {
+      return;
+    }
 
     const token = nanoIdGen(16);
 
@@ -258,6 +220,9 @@ export class AuthService {
     });
     if (!user || isUserDisabled(user)) {
       throw new NotFoundException('User not found');
+    }
+    if (await isDirectoryAccount(this.db, user.id, workspace.id)) {
+      throw new BadRequestException('Invalid or expired token');
     }
 
     await assertPasswordPolicy(
@@ -356,10 +321,11 @@ export class AuthService {
     }
   }
 
-  async getCollabToken(user: User, workspaceId: string) {
+  async getCollabToken(user: User, workspaceId: string, sessionId?: string) {
     const token = await this.tokenService.generateCollabToken(
       user,
       workspaceId,
+      sessionId,
     );
     return { token };
   }

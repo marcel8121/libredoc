@@ -57,7 +57,7 @@ const show = (editable: boolean) =>
   );
 
 describe("ChecklistsSection", () => {
-  it("zeigt Titel, Fortschritt und Punkte; Text bleibt Text", () => {
+  it("shows title, progress and items; text stays text", () => {
     show(true);
     expect(screen.getByText("1/2")).toBeTruthy();
     expect(screen.getByLabelText("Koffer packen")).toBeTruthy();
@@ -65,13 +65,13 @@ describe("ChecklistsSection", () => {
     expect(document.querySelector("b")).toBeNull();
   });
 
-  it("abhaken sendet genau diese Änderung", () => {
+  it("ticking an item sends exactly this change", () => {
     show(true);
     fireEvent.click(screen.getByLabelText("Ticket <b>buchen</b>"));
     expect(q.update).toHaveBeenCalledWith({ checklistId: "l1", updateItem: { id: "b", done: true } });
   });
 
-  it("Punkt hinzufügen: Enter sendet getrimmt, leer nicht", () => {
+  it("add item: Enter sends trimmed text, empty is not sent", () => {
     show(true);
     const box = screen.getByLabelText("Add an item");
     fireEvent.keyDown(box, { key: "Enter" });
@@ -81,7 +81,7 @@ describe("ChecklistsSection", () => {
     expect(q.update.mock.calls[0][0]).toEqual({ checklistId: "l1", addItem: { text: "Pass prüfen" } });
   });
 
-  it("Punkt umbenennen und entfernen", () => {
+  it("rename and remove an item", () => {
     show(true);
     fireEvent.click(screen.getByText("Koffer packen"));
     const box = screen.getByLabelText("Edit item");
@@ -92,7 +92,7 @@ describe("ChecklistsSection", () => {
     expect(q.update).toHaveBeenLastCalledWith({ checklistId: "l1", deleteItemId: "a" });
   });
 
-  it("Titel ändern speichert beim Verlassen; leerer Titel wird zurückgesetzt", () => {
+  it("changing the title saves on leaving; an empty title is reset", () => {
     show(true);
     const title = screen.getByLabelText("Checklist title") as HTMLInputElement;
     fireEvent.change(title, { target: { value: "Reise 2027" } });
@@ -105,7 +105,7 @@ describe("ChecklistsSection", () => {
     expect(title.value).toBe("Reise");
   });
 
-  it("Checkliste anlegen und löschen (mit Rückfrage)", async () => {
+  it("create and delete a checklist (with confirmation)", async () => {
     show(true);
     fireEvent.click(screen.getByRole("button", { name: "Add checklist" }));
     expect(q.create).toHaveBeenCalledTimes(1);
@@ -115,7 +115,7 @@ describe("ChecklistsSection", () => {
     await waitFor(() => expect(q.remove.mock.calls[0][0]).toBe("l1"));
   });
 
-  it("im Lesemodus: nur ansehen, keine Knöpfe, ohne Listen gar nichts", () => {
+  it("read-only: view only, no buttons, nothing without lists", () => {
     const view = show(false);
     expect((screen.getByLabelText("Koffer packen") as HTMLInputElement).disabled).toBe(true);
     expect(screen.queryByRole("button", { name: "Add checklist" })).toBeNull();
@@ -127,8 +127,8 @@ describe("ChecklistsSection", () => {
   });
 });
 
-describe("ChecklistsSection: Titel von anderen", () => {
-  it("ein neuer Titel vom Server wird übernommen und beim Verlassen des Feldes nicht zurückgeschrieben", () => {
+describe("ChecklistsSection: title from others", () => {
+  it("a new title from the server is adopted and not written back on leaving the field", () => {
     const view = render(
       <MantineProvider>
         <ModalsProvider>

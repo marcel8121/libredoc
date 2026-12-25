@@ -7,6 +7,7 @@ export const SHARE_PASSWORD_INVALID = 'SHARE_PASSWORD_INVALID';
 
 export const UNLOCK_HOURS = 12;
 export const PASSWORD_MIN_LENGTH = 8;
+// bcrypt ignores everything after 72 bytes.
 export const PASSWORD_MAX_BYTES = 72;
 
 export const unlockCookieName = (shareId: string) => `libredoc_share_${shareId}`;
@@ -23,7 +24,10 @@ export function parseExpiry(value: string, now = new Date(), maxDays = maxExpiry
   if (date.getTime() <= now.getTime() + 60_000) {
     throw new Error('The expiry date must be in the future.');
   }
-  if (maxDays > 0 && date.getTime() > now.getTime() + maxDays * 86_400_000) {
+  const latest = now.getTime() + maxDays * 86_400_000;
+  if (maxDays > 0 && date.getTime() > latest) {
+    // The dialogue sends the end of the chosen day, which may lie a few hours beyond the limit
+    if (date.getTime() <= latest + 86_400_000) return new Date(latest);
     throw new Error('The expiry date is too far in the future.');
   }
   return date;
@@ -81,6 +85,7 @@ export type GuardTarget =
   | { kind: 'share'; shareId: string; filterReferences?: boolean }
   | { kind: 'file'; fileId: string };
 
+// New public share routes of the core must be added here; share-guard.routes.spec.ts checks this.
 export const GUARDED_SHARE_ROUTES = [
   'POST /shares/page-info',
   'POST /shares/info',
@@ -92,12 +97,14 @@ export const GUARDED_SHARE_ROUTES = [
 
 const str = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
 
+/** Expects the route pattern of the router: the raw URL can be spelled in many ways. */
 export function matchGuardTarget(
   method: string,
-  rawPath: string,
+  route: string,
   body: any,
+  params?: any,
 ): GuardTarget | null {
-  const path = rawPath.split('?')[0].replace(/\/+$/, '');
+  const path = route.replace(/\/+$/, '');
   const m = method.toUpperCase();
   if (m === 'POST') {
     switch (path) {
@@ -116,9 +123,9 @@ export function matchGuardTarget(
     }
     return null;
   }
-  if (m === 'GET' || m === 'HEAD') {
-    const file = /^\/api\/files\/public\/([^/]+)(\/|$)/.exec(path);
-    if (file) return { kind: 'file', fileId: decodeURIComponent(file[1]) };
+  if ((m === 'GET' || m === 'HEAD') && path === '/api/files/public/:fileId/:fileName') {
+    const fileId = str(params?.fileId);
+    return fileId ? { kind: 'file', fileId } : null;
   }
   return null;
 }

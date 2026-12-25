@@ -1,4 +1,3 @@
-// LibreDoc (AGPL-3.0). Derived from LT4-Docs (https://github.com/Lolotron4/LT4-Docs_a_Docmost-Fork, AGPL-3.0).
 import type { MantineColorsTuple } from "@mantine/core";
 
 const HEX_RE = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;

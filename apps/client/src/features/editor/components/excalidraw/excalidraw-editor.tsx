@@ -1,3 +1,4 @@
+import "@/libredoc/excalidraw/asset-path";
 import { useEffect, useRef, useState } from "react";
 import { Button, Group, useComputedColorScheme } from "@mantine/core";
 import {

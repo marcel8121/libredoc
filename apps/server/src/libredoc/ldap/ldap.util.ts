@@ -19,6 +19,12 @@ export function escapeLdapFilterValue(value: string): string {
   );
 }
 
+/** DOMAIN\name becomes name. */
+export function normaliseLoginName(value: string): string {
+  const name = value.trim();
+  return /^[^\\@\s]+\\(.+)$/.exec(name)?.[1].trim() ?? name;
+}
+
 export function buildLdapFilter(
   template: string | null | undefined,
   username: string,

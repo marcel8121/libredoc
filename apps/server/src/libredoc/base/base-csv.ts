@@ -14,6 +14,9 @@ import {
   parseDateTime,
   sanitizeCell,
 } from './base.util';
+import { numberParserFor } from './loose-number';
+
+export { parseLooseNumber } from './loose-number';
 
 export const CSV_MAX_BYTES = 5 * 1024 * 1024;
 export type CsvDelimiter = ';' | ',' | '\t';
@@ -112,26 +115,15 @@ export function decodeCsv(buf: Buffer): { text: string; encoding: 'utf-8' | 'win
   }
 }
 
-function countOutsideQuotes(line: string, ch: string): number {
-  let inQuotes = false;
-  let n = 0;
-  for (const c of line) {
-    if (c === '"') inQuotes = !inQuotes;
-    else if (!inQuotes && c === ch) n++;
-  }
-  return n;
-}
-
 export function detectDelimiter(text: string): CsvDelimiter {
-  const lines = text.split(/\r\n|\n|\r/).filter((l) => l.trim() !== '').slice(0, 10);
   let best: CsvDelimiter = ';';
-  let bestScore = 0;
+  let bestWidth = 1;
   for (const d of DELIMITERS) {
-    const counts = lines.map((l) => countOutsideQuotes(l, d));
-    const min = Math.min(...counts);
-    if (counts.length && min > 0 && min > bestScore) {
+    const { rows } = parseCsv(text, d, { maxRows: 10, maxCols: MAX_PROPERTIES });
+    const width = rows.length ? Math.min(...rows.map((r) => r.length)) : 0;
+    if (width > bestWidth) {
       best = d;
-      bestScore = min;
+      bestWidth = width;
     }
   }
   return best;
@@ -196,38 +188,6 @@ export function parseCsv(
   return { rows, truncatedRows, truncatedColumns };
 }
 
-export function parseLooseNumber(raw: string): number | null {
-  let s = raw.trim().replace(/\u00A0/g, ' ');
-  if (!s || s.length > 24 || s.startsWith('+')) return null;
-  const negative = s.startsWith('-');
-  if (negative) s = s.slice(1);
-  if (/\s/.test(s)) {
-    if (!/^\d{1,3}( \d{3})+([.,]\d+)?$/.test(s)) return null;
-    s = s.replace(/ /g, '');
-  }
-  if (!/^[\d.,]+$/.test(s) || /^0\d/.test(s)) return null;
-  const dots = (s.match(/\./g) ?? []).length;
-  const commas = (s.match(/,/g) ?? []).length;
-  let normalized: string | null = null;
-  if (dots && commas) {
-    const dec = s.lastIndexOf('.') > s.lastIndexOf(',') ? '.' : ',';
-    const thou = dec === '.' ? ',' : '.';
-    const [int, frac] = [s.slice(0, s.lastIndexOf(dec)), s.slice(s.lastIndexOf(dec) + 1)];
-    const group = new RegExp(`^\\d{1,3}(\\${thou}\\d{3})+$`);
-    if (group.test(int) && /^\d+$/.test(frac)) normalized = int.split(thou).join('') + '.' + frac;
-  } else if (commas) {
-    if (commas > 1) normalized = /^\d{1,3}(,\d{3})+$/.test(s) ? s.replace(/,/g, '') : null;
-    else normalized = /^\d+,\d+$/.test(s) ? s.replace(',', '.') : null;
-  } else if (dots) {
-    if (dots > 1) normalized = /^\d{1,3}(\.\d{3})+$/.test(s) ? s.replace(/\./g, '') : null;
-    else if (/^\d{1,3}\.\d{3}$/.test(s)) normalized = s.replace('.', '');
-    else normalized = /^\d+\.\d+$/.test(s) ? s : null;
-  } else normalized = /^\d+$/.test(s) ? s : null;
-  if (normalized === null) return null;
-  const n = Number(normalized) * (negative ? -1 : 1);
-  return Number.isFinite(n) && Math.abs(n) <= 1e15 ? n : null;
-}
-
 const BOOL_WORDS = new Set(['true', 'false', 'ja', 'nein', 'yes', 'no', 'wahr', 'falsch', 'x', 'j', 'n', 'y']);
 const BOOL_TRUE = new Set(['true', 'ja', 'yes', 'wahr', 'x', 'j', 'y', '1']);
 const HAS_TIME = /[T ]\d{1,2}:\d{2}/;
@@ -244,7 +204,8 @@ export function inferColumnType(values: string[]): ColumnGuess {
   if (lower.every((v) => BOOL_WORDS.has(v) || v === '0' || v === '1') && lower.some((v) => BOOL_WORDS.has(v))) {
     return { type: 'checkbox' };
   }
-  if (filled.every((v) => parseLooseNumber(v) !== null)) return { type: 'number' };
+  const toNumber = numberParserFor(filled);
+  if (filled.every((v) => toNumber(v) !== null)) return { type: 'number' };
   if (filled.every((v) => parseDateTime(v) !== null)) {
     return { type: 'date', includeTime: filled.some((v) => HAS_TIME.test(v)) };
   }
@@ -273,9 +234,11 @@ export function typeColumn(rawValues: string[], guess: ColumnGuess): TypedColumn
   let values: unknown[];
   let typeOptions: Record<string, unknown> | null = null;
   switch (guess.type) {
-    case 'number':
-      values = texts.map((t) => parseLooseNumber(t) ?? undefined);
+    case 'number': {
+      const toNumber = numberParserFor(texts);
+      values = texts.map((t) => toNumber(t) ?? undefined);
       break;
+    }
     case 'date':
       typeOptions = { includeTime: guess.includeTime === true };
       values = texts.map((t) => (guess.includeTime ? parseDateTime(t) : parseDate(t)) ?? undefined).map((s) => (s ? { start: s } : undefined));

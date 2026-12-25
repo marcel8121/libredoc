@@ -216,7 +216,7 @@ function HistoryList({ pageId }: Props) {
       {compareMode ? (
         <>
           <Divider />
-          <Group p="xs" wrap="nowrap">
+          <Group p="xs" gap="xs">
             <Button
               variant="default"
               size="compact-md"
@@ -237,7 +237,7 @@ function HistoryList({ pageId }: Props) {
         canRestore && (
           <>
             <Divider />
-            <Group p="xs" wrap="nowrap">
+            <Group p="xs" gap="xs">
               <Button
                 variant="default"
                 size="compact-md"

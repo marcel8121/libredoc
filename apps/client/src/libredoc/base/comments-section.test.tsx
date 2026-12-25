@@ -58,7 +58,7 @@ const show = (props: { canComment: boolean; canModerate: boolean }) => {
 };
 
 describe("CommentsSection", () => {
-  it("zeigt Kommentare nur als Text, markiert Bearbeitetes und gelöschte Konten", () => {
+  it("shows comments as text only, marks edited comments and deleted accounts", () => {
     show({ canComment: true, canModerate: false });
     expect(screen.getByText(/Mein <b>Text<\/b>/)).toBeTruthy();
     expect(document.querySelector("b")).toBeNull();
@@ -66,7 +66,7 @@ describe("CommentsSection", () => {
     expect(screen.getAllByText("Deleted user").length).toBeGreaterThan(0);
   });
 
-  it("Bearbeiten nur für eigene, Löschen für eigene; fremde nur mit Moderationsrecht", () => {
+  it("edit only own comments, delete own; others' only with moderation rights", () => {
     const view = show({ canComment: true, canModerate: false });
     expect(screen.getAllByRole("button", { name: "Edit comment" })).toHaveLength(1);
     expect(screen.getAllByRole("button", { name: "Delete comment" })).toHaveLength(1);
@@ -76,12 +76,12 @@ describe("CommentsSection", () => {
     expect(screen.getAllByRole("button", { name: "Edit comment" })).toHaveLength(1);
   });
 
-  it("ohne Kommentarrecht gibt es kein Eingabefeld", () => {
+  it("without comment rights there is no input field", () => {
     show({ canComment: false, canModerate: false });
     expect(screen.queryByLabelText("Write a comment")).toBeNull();
   });
 
-  it("neuer Kommentar: Speichern-Knopf erst bei Text, Strg+Enter sendet getrimmt", () => {
+  it("new comment: save button only once there is text, Ctrl+Enter sends trimmed text", () => {
     show({ canComment: true, canModerate: false });
     const box = screen.getByLabelText("Write a comment");
     expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
@@ -91,7 +91,7 @@ describe("CommentsSection", () => {
     expect(q.create.mock.calls[0][0]).toBe("Hallo");
   });
 
-  it("bearbeiten speichert den neuen Text", () => {
+  it("editing saves the new text", () => {
     show({ canComment: true, canModerate: false });
     fireEvent.click(screen.getByRole("button", { name: "Edit comment" }));
     const box = screen.getAllByLabelText("Edit comment").find((e) => e.tagName === "TEXTAREA")!;
@@ -100,7 +100,7 @@ describe("CommentsSection", () => {
     expect(q.update.mock.calls[0][0]).toEqual({ commentId: "c1", content: "geändert" });
   });
 
-  it("löschen fragt nach und löscht dann", async () => {
+  it("delete asks first and then deletes", async () => {
     show({ canComment: true, canModerate: false });
     fireEvent.click(screen.getByRole("button", { name: "Delete comment" }));
     const confirm = await screen.findByRole("button", { name: "Delete" });

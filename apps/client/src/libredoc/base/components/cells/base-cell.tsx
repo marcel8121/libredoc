@@ -1,8 +1,9 @@
-// LibreDoc (AGPL-3.0). Derived from LT4-Docs (https://github.com/Lolotron4/LT4-Docs_a_Docmost-Fork, AGPL-3.0).
 import { useEffect, useRef, useState } from "react";
 import { Anchor, Checkbox, Group, Popover, Text, Textarea, TextInput, UnstyledButton } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 import { CellValue, IBaseProperty } from "../../types/base.types";
+import { notifications } from "@mantine/notifications";
+import { parseTyped } from "../../typed-value";
 import { dateValueOf, formatDateValue, formatNumber, formatTimestamp, optionsOf } from "../../base.utils";
 import { isComputedType, isSingleChoice } from "../../property-kinds";
 import { PersonChips } from "./person-chips";
@@ -197,10 +198,11 @@ export function BaseCell({
         onDone={(next) => {
           setEditing(false);
           if (next === text) return;
-          if (prop.type === "number") {
-            const n = Number(next.replace(",", "."));
-            onChange(next.trim() === "" || !Number.isFinite(n) ? null : n);
-          } else onChange(next.trim() === "" ? null : next);
+          if (next.trim() === "") return onChange(null);
+          const parsed = parseTyped(prop.type, next);
+          if (parsed === null) {
+            notifications.show({ color: "red", message: t("\"{{value}}\" does not fit here. The previous value was kept.", { value: next.trim() }) });
+          } else onChange(parsed);
         }}
       />
     );

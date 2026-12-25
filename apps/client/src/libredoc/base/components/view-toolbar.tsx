@@ -1,4 +1,3 @@
-// LibreDoc (AGPL-3.0). Derived from LT4-Docs (https://github.com/Lolotron4/LT4-Docs_a_Docmost-Fork, AGPL-3.0).
 import { useState } from "react";
 import {
   ActionIcon,
@@ -28,6 +27,7 @@ import {
   IconX,
 } from "@tabler/icons-react";
 import { modals } from "@mantine/modals";
+import { useDebouncedCallback } from "@mantine/hooks";
 import { useTranslation } from "react-i18next";
 import {
   FilterOperator,
@@ -194,7 +194,10 @@ function ViewMenu({
             onChange={(e) => setName(e.currentTarget.value)}
             onKeyDown={(e) => {
               e.stopPropagation();
-              if (e.key === "Enter") setOpened(false) as any;
+              if (e.key === "Enter") {
+                save();
+                setOpened(false);
+              }
             }}
             aria-label={t("View name")}
           />
@@ -332,12 +335,7 @@ function FilterButton({ base, view, onChange }: { base: IBase; view: IBaseView; 
                       onChange={(v) => update(i, { value: v ?? undefined })}
                     />
                   ) : (
-                    <TextInput
-                      size="xs"
-                      style={{ flex: 1 }}
-                      value={f.value ?? ""}
-                      onChange={(e) => update(i, { value: e.currentTarget.value })}
-                    />
+                    <FilterText value={f.value ?? ""} onCommit={(value) => update(i, { value })} />
                   ))}
                 <ActionIcon variant="subtle" color="gray" onClick={() => onChange(filters.filter((_, j) => j !== i))} aria-label={t("Remove")}>
                   <IconX size={14} />
@@ -365,6 +363,27 @@ function FilterButton({ base, view, onChange }: { base: IBase; view: IBaseView; 
         </Stack>
       </Popover.Dropdown>
     </Popover>
+  );
+}
+
+/** Saves after a short pause instead of on every key press. */
+export function FilterText({ value, onCommit }: { value: string; onCommit: (value: string) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const commit = useDebouncedCallback(onCommit, { delay: 300, flushOnUnmount: true });
+  return (
+    <TextInput
+      size="xs"
+      style={{ flex: 1 }}
+      value={draft ?? value}
+      onChange={(e) => {
+        setDraft(e.currentTarget.value);
+        commit(e.currentTarget.value);
+      }}
+      onBlur={() => {
+        commit.flush();
+        setDraft(null);
+      }}
+    />
   );
 }
 
@@ -457,7 +476,7 @@ function PropertiesButton({
       <Popover.Dropdown>
         <Stack gap={6} miw={200}>
           {base.properties
-            .filter((p) => !p.isPrimary)
+            .filter((p) => !p.isPrimary && !(view.type === "kanban" && p.type === "longText"))
             .map((p) => (
               <Checkbox
                 key={p.id}

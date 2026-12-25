@@ -10,7 +10,6 @@ import type { IBaseProperty, IBaseRow, IPerson } from "./types/base.types";
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (k: string) => k, i18n: { language: "de-DE" } }),
 }));
-// Die Personenwahl braucht Abfragen; hier nicht Gegenstand
 vi.mock("./components/cells/person-picker", () => ({ PersonPicker: () => <div>picker</div> }));
 vi.mock("@/components/ui/custom-avatar.tsx", () => ({ CustomAvatar: () => <span data-testid="avatar" /> }));
 
@@ -40,8 +39,8 @@ const row = (id: string, cells: IBaseRow["cells"], over: Partial<IBaseRow> = {})
   id, cells, position: id, createdAt: "2026-01-02T03:04:05.000Z", updatedAt: "2026-02-03T04:05:06.000Z", creatorId: null, lastUpdatedById: U2, ...over,
 });
 
-describe("Typ-Hilfen", () => {
-  it("Systemfelder und Personen sind fest, Status ist Einzelauswahl", () => {
+describe("type helpers", () => {
+  it("system fields and people are fixed, status is single-select", () => {
     expect(["createdAt", "updatedAt", "lastEditedBy"].every((t) => isComputedType(t as any))).toBe(true);
     expect(isFixedType("person")).toBe(true);
     expect(isFixedType("email")).toBe(false);
@@ -50,56 +49,56 @@ describe("Typ-Hilfen", () => {
   });
 });
 
-describe("Werte aus Zeilendaten", () => {
+describe("values from row data", () => {
   const r = row("1", { n: "x" });
-  it("Systemfelder kommen aus der Zeile", () => {
+  it("system fields come from the row", () => {
     expect(cellValueOf(r, created)).toBe("2026-01-02T03:04:05.000Z");
     expect(cellValueOf(r, editor)).toEqual([U2]);
     expect(cellValueOf(row("2", {}, { lastUpdatedById: null }), editor)).toBeUndefined();
     expect(cellValueOf(r, name)).toBe("x");
   });
-  it("Text fuer Suche: Status-Name, Personennamen", () => {
+  it("search text: status name, person names", () => {
     expect(cellText(status, "b")).toBe("Fertig");
     expect(cellText(who, [U1, U2], people)).toBe("Anna Muster, Ben Beispiel");
     expect(cellText(who, [U1])).toBe("");
   });
 });
 
-describe("Ansicht: Filter, Suche, Sortierung", () => {
+describe("view: filter, search, sorting", () => {
   const rows = [
     row("1", { n: "A", st: "b", w: [U1] }, { lastUpdatedById: null }),
     row("2", { n: "B", st: "a", w: [U2, U1] }, { lastUpdatedById: U1 }),
     row("3", { n: "C" }, { lastUpdatedById: null }),
   ];
-  it("Filter 'ist' auf Person und 'Geaendert von'", () => {
+  it("person filter and 'changed by' field", () => {
     expect(applyView(rows, props, { filters: [{ propertyId: "w", operator: "is", value: U1 }] }, "", people).map((r) => r.id)).toEqual(["1", "2"]);
     expect(applyView(rows, props, { filters: [{ propertyId: "e", operator: "is", value: U1 }] }, "", people).map((r) => r.id)).toEqual(["2"]);
   });
-  it("Filter 'ist leer' auf Person", () => {
+  it("person filter, empty check", () => {
     expect(applyView(rows, props, { filters: [{ propertyId: "w", operator: "isEmpty" }] }, "", people).map((r) => r.id)).toEqual(["3"]);
   });
-  it("Suche findet Personen nach Namen", () => {
+  it("search finds people by name", () => {
     expect(applyView(rows, props, {}, "ben", people).map((r) => r.id)).toEqual(["2"]);
   });
-  it("Status sortiert nach Reihenfolge der Optionen, Leere unten", () => {
+  it("status sorts by option order, empty last", () => {
     expect(applyView(rows, props, { sorts: [{ propertyId: "st", direction: "asc" }] }, "", people).map((r) => r.id)).toEqual(["2", "1", "3"]);
     expect(applyView(rows, props, { sorts: [{ propertyId: "st", direction: "desc" }] }, "", people).map((r) => r.id)).toEqual(["1", "2", "3"]);
   });
-  it("Sortierung nach Erstellt am (Systemfeld)", () => {
+  it("sorting by created at (system field)", () => {
     const r2 = [row("x", {}, { createdAt: "2026-05-01T00:00:00.000Z" }), row("y", {}, { createdAt: "2026-01-01T00:00:00.000Z" })];
     expect(applyView(r2, props, { sorts: [{ propertyId: "c", direction: "asc" }] }, "", people).map((r) => r.id)).toEqual(["y", "x"]);
   });
 });
 
 describe("Zahlenformat", () => {
-  it("einfach, Tausender, Waehrung, Prozent, Nachkommastellen", () => {
+  it("plain, thousands, currency, percent, decimal places", () => {
     expect(formatNumber(1234.5, null, "de-DE")).toBe("1234,5");
     expect(formatNumber(1234.5, { format: "separators" }, "de-DE")).toBe("1.234,5");
     expect(formatNumber(1234.5, { format: "currency", currency: "EUR" }, "de-DE").replace(/\s/g, " ")).toBe("1.234,50 €");
     expect(formatNumber(12.5, { format: "percent" }, "de-DE")).toBe("12,5 %");
     expect(formatNumber(3, { decimals: 2 }, "de-DE")).toBe("3,00");
   });
-  it("ungueltige Waehrung wirft nicht", () => {
+  it("invalid currency does not throw", () => {
     expect(() => formatNumber(1, { format: "currency", currency: "???" }, "de-DE")).not.toThrow();
   });
 });
@@ -108,14 +107,14 @@ describe("Zellen", () => {
   const actions: any = {};
   const wrap = (ui: React.ReactNode) => render(<MantineProvider><PeopleContext.Provider value={people}>{ui}</PeopleContext.Provider></MantineProvider>);
 
-  it("E-Mail ist ein mailto-Link", () => {
+  it("email is a mailto link", () => {
     wrap(<BaseCell prop={mail} value="anna@amt.example.de" editable actions={actions} onChange={() => {}} />);
     const a = screen.getByText("anna@amt.example.de").closest("a")!;
     expect(a.getAttribute("href")).toBe("mailto:anna@amt.example.de");
     expect(a.getAttribute("rel")).toContain("noopener");
   });
 
-  it("Systemfelder sind nie bearbeitbar, auch wenn die Base es ist", () => {
+  it("system fields are never editable, even when the base is", () => {
     const onChange = vi.fn();
     wrap(<BaseCell prop={created} value="2026-01-02T03:04:05.000Z" editable actions={actions} onChange={onChange} />);
     expect(document.querySelector("[role=button]")).toBeNull();
@@ -123,7 +122,7 @@ describe("Zellen", () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
-  it("'Geaendert von' zeigt den Namen, geloeschte Konten ohne Namen", () => {
+  it("'changed by' shows the name, deleted accounts without a name", () => {
     const withDeleted = new Map(people);
     withDeleted.set(U1, { id: U1, name: null, avatarUrl: null, deleted: true, deactivated: false });
     render(<MantineProvider><PeopleContext.Provider value={withDeleted}><BaseCell prop={editor} value={[U1, U2]} editable actions={actions} onChange={() => {}} /></PeopleContext.Provider></MantineProvider>);
@@ -131,21 +130,21 @@ describe("Zellen", () => {
     expect(screen.getByText("Deleted user")).toBeTruthy();
   });
 
-  it("Person: Namen angezeigt, solange nicht geladen nichts Falsches", () => {
+  it("person: names shown, nothing wrong while not loaded", () => {
     wrap(<BaseCell prop={who} value={[U1]} editable={false} actions={actions} onChange={() => {}} />);
     expect(screen.getByText("Anna Muster")).toBeTruthy();
     render(<MantineProvider><BaseCell prop={who} value={["0194a1b2-3333-7000-8000-cccccccccccc"]} editable={false} actions={actions} onChange={() => {}} /></MantineProvider>);
     expect(screen.queryByText("null")).toBeNull();
   });
 
-  it("Langtext: Tabelle zeigt nur die erste Zeile", () => {
+  it("long text: table shows only the first line", () => {
     const lt = P("l", "longText");
     wrap(<BaseCell prop={lt} value={"erste Zeile\nzweite Zeile"} editable={false} actions={actions} onChange={() => {}} />);
     expect(screen.getByText("erste Zeile")).toBeTruthy();
     expect(screen.queryByText(/zweite/)).toBeNull();
   });
 
-  it("Status zeigt die Option", () => {
+  it("status shows the option", () => {
     wrap(<BaseCell prop={status} value="b" editable={false} actions={actions} onChange={() => {}} />);
     expect(screen.getByText("Fertig")).toBeTruthy();
   });

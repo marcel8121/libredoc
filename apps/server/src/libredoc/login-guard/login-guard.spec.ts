@@ -21,12 +21,22 @@ function fakeRedis() {
     get: async (k: string) => (store.has(k) ? String(store.get(k)) : null),
     del: async (k: string) => void store.delete(k),
     pttl: async (k: string) => ttl.get(k) ?? -1,
+    eval: async (_script: string, _n: number, k: string) =>
+      store.has(k) ? (store.set(k, store.get(k) - 1), store.get(k)) : 0,
     multi: () => {
-      let key = '';
+      const results: any[] = [];
       const m: any = {
-        incr: (k: string) => ((key = k), store.set(k, (store.get(k) ?? 0) + 1), m),
-        pexpire: (k: string, ms: number) => (ttl.set(k, ms), m),
-        exec: async () => [[null, store.get(key)], [null, 1]],
+        set: (k: string, v: number, _px: string, ms: number) => {
+          if (!store.has(k)) {
+            store.set(k, v);
+            ttl.set(k, ms);
+          }
+          results.push([null, 'OK']);
+          return m;
+        },
+        incr: (k: string) => (store.set(k, (store.get(k) ?? 0) + 1), results.push([null, store.get(k)]), m),
+        pexpire: (k: string, ms: number) => (ttl.set(k, ms), results.push([null, 1]), m),
+        exec: async () => results,
       };
       return m;
     },
@@ -122,11 +132,59 @@ describe('LoginGuardService', () => {
     await expect(svc.assertNotLocked('ws', 'u1')).resolves.toBeUndefined();
   });
 
+  it('hands out a fixed number of attempts, with and without Redis', async () => {
+    const down = new LoginGuardService(
+      { getOrThrow: () => ({ multi: () => { throw new Error('down'); }, del: async () => 0 }) } as any,
+      {} as any,
+    );
+    const { svc: counted } = build();
+    for (const svc of [down, counted]) {
+      const taken = await Promise.all(Array.from({ length: 10 }, () => svc.takeAttempt('k', 3, 1000)));
+      expect(taken.filter(Boolean).length).toBeLessThanOrEqual(3);
+      await svc.clearAttempts('k');
+      expect(await svc.claimOnce('k', 1000)).toBe(true);
+      expect(await svc.claimOnce('k', 1000)).toBe(false);
+    }
+  });
+
+  it('takes back one attempt without forgetting earlier failures', async () => {
+    const down = new LoginGuardService(
+      { getOrThrow: () => ({ multi: () => { throw new Error('down'); }, eval: async () => { throw new Error('down'); } }) } as any,
+      {} as any,
+    );
+    const { svc: up, redis } = build();
+    for (const svc of [down, up]) {
+      await svc.takeAttempt('k', 2, 1000);
+      for (let i = 0; i < 5; i++) {
+        expect(await svc.takeAttempt('k', 2, 1000)).toBe(true);
+        await svc.returnAttempt('k');
+      }
+      expect(await svc.takeAttempt('k', 2, 1000)).toBe(true);
+      expect(await svc.takeAttempt('k', 2, 1000)).toBe(false);
+    }
+    await up.returnAttempt('gone');
+    expect(redis.store.has('gone')).toBe(false);
+  });
+
   it('does not block logins when Redis is down', async () => {
     const svc = new LoginGuardService(
       { getOrThrow: () => ({ get: async () => { throw new Error('down'); } }) } as any,
       {} as any,
     );
+    await expect(svc.assertNotLocked('ws', 'u1')).resolves.toBeUndefined();
+  });
+
+  it('still locks accounts when Redis is down', async () => {
+    process.env.LOGIN_LOCK_ATTEMPTS = '3';
+    const down = () => {
+      throw new Error('down');
+    };
+    const redis = { get: async () => down(), multi: down, del: async () => down() };
+    const svc = new LoginGuardService({ getOrThrow: () => redis } as any, {} as any);
+    for (let i = 0; i < 3; i++) await svc.registerFailure('ws', 'u1');
+    await expect(svc.assertNotLocked('ws', 'u1')).rejects.toThrow();
+    await expect(svc.assertNotLocked('ws', 'u2')).resolves.toBeUndefined();
+    await svc.registerSuccess('ws', 'u1');
     await expect(svc.assertNotLocked('ws', 'u1')).resolves.toBeUndefined();
   });
 

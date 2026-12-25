@@ -1,8 +1,7 @@
 name: Security check
 
 # Daily check without building anything: production dependencies (pnpm audit) and the published image (Trivy, license check).
-#   CRITICAL: the run fails (GitHub notifies you)
-#   HIGH:     listed in the log, does not fail
+# HIGH and CRITICAL fail (GitHub notifies you), exceptions are in .trivyignore and pnpm-workspace.yaml.
 
 on:
   schedule:
@@ -11,7 +10,7 @@ on:
 
 env:
   REGISTRY: ghcr.io
-  TRIVY_IMAGE: aquasec/trivy:latest
+  TRIVY_IMAGE: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
 
 permissions:
   contents: read
@@ -29,9 +28,7 @@ jobs:
       - run: dev/ci/check-repo-licenses.sh
       - run: npm install -g pnpm@12.21.0
       - name: Audit production dependencies
-        run: |
-          pnpm audit --prod --audit-level high || echo "Note: HIGH findings above"
-          pnpm audit --prod --audit-level critical
+        run: pnpm audit --prod --audit-level high
 
   image:
     name: Check the published image
@@ -48,8 +45,7 @@ jobs:
         run: |
           IMG="${REGISTRY}/${GITHUB_REPOSITORY,,}:latest"; docker image inspect "$IMG" >/dev/null 2>&1 || IMG="${REGISTRY}/${GITHUB_REPOSITORY,,}:edge"
           dev/check-image-licenses.sh "$IMG"
-      - name: Vulnerabilities (report HIGH, fail on CRITICAL)
+      - name: Vulnerabilities (fail on HIGH and CRITICAL)
         run: |
           IMG="${REGISTRY}/${GITHUB_REPOSITORY,,}:latest"; docker image inspect "$IMG" >/dev/null 2>&1 || IMG="${REGISTRY}/${GITHUB_REPOSITORY,,}:edge"
-          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "${TRIVY_IMAGE}" image --scanners vuln --severity HIGH --ignore-unfixed --exit-code 0 "$IMG"
-          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "${TRIVY_IMAGE}" image --scanners vuln --severity CRITICAL --ignore-unfixed --exit-code 1 "$IMG"
+          docker run --rm -i -v /var/run/docker.sock:/var/run/docker.sock --entrypoint sh "${TRIVY_IMAGE}" -c 'cat >/tmp/ignore; exec trivy image --ignorefile /tmp/ignore --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "$0"' "$IMG" <.trivyignore

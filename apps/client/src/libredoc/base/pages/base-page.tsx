@@ -1,4 +1,3 @@
-// LibreDoc (AGPL-3.0).
 import { Navigate, useParams } from "react-router-dom";
 import { Skeleton } from "@mantine/core";
 import { usePageQuery } from "@/features/page/queries/page-query.ts";
