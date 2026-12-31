@@ -29,3 +29,11 @@ If the problem also exists in Docmost itself, please report it [there](https://g
 - Every release contains a software bill of materials (SBOM, CycloneDX) as `libredoc-<version>-sbom.cdx.json`.
 
 LibreDoc has not been audited independently.
+
+## Known open findings
+
+| Package | Impact | Why it is still open |
+|---|---|---|
+| domutils 3 (used by cheerio) | A crafted page or import file can block the server for a while. Only signed-in users can trigger this, no data is exposed. | The fixed version does not work with cheerio yet. |
+
+If people you do not trust can sign in to your instance, take this into account.

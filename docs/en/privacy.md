@@ -29,7 +29,7 @@ No telemetry. Outgoing connections only happen here:
 - **Access request under Art. 15 GDPR:** Members → Subject access report.
 
 ## Checklist for operation
-This list is a starting point and **not complete**. Ticking it off does not make you compliant with ISO 27001, BSI requirements or the GDPR. Review and approval are up to your organisation, in public authorities together with the data protection and information security officers.
+This list is a starting point and **not complete**. Ticking it off does not make you compliant with ISO 27001, BSI requirements or the GDPR. Review and approval are up to you.
 
 - [ ] Software tested and approved internally
 - [ ] Reachable over HTTPS only, exact version instead of `latest`

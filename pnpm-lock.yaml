@@ -173,8 +173,8 @@ settings:
 
 overrides:
   prosemirror-changeset: 2.4.6
-  glob: 14.0.8
-  ws: 8.23.1
+  glob: 14.0.9
+  ws: 8.23.4
   dompurify: 3.5.1
   undici@<8: 7.30.2
   tmp: 0.2.7
@@ -184,7 +184,7 @@ overrides:
   fastify: 5.12.8
   '@fastify/middie': 9.4.0
   yaml@>=2.0.0 <2.8.3: 2.8.3
-  brace-expansion@^5: 5.0.12
+  brace-expansion@^5: 5.1.6
   axios: 1.22.0
   parse5@>=7.0.0 <8.1.1: 8.1.1
   fast-uri: 3.1.9
@@ -196,7 +196,7 @@ overrides:
   js-yaml@>=4.0.0 <4.3.2: 4.3.2
   smol-toml@<1.9.0: 1.9.0
   css-what@<8.1.0: 8.1.0
-  minimatch@>=7.0.0 <11.0.11: 11.0.11
+  minimatch@>=7.0.0 <11.0.28: 11.0.28
   postcss-selector-parser@>=7.0.0 <7.1.8: 7.1.8
   semver@>=7.0.0 <7.8.6: 7.8.6
 
@@ -952,8 +952,8 @@ importers:
         specifier: 8.14.0
         version: 8.14.0
       ws:
-        specifier: 8.23.1
-        version: 8.23.1
+        specifier: 8.23.4
+        version: 8.23.4
       yauzl:
         specifier: 3.4.0
         version: 3.4.0
@@ -2606,8 +2606,8 @@ packages:
   '@ioredis/commands@1.10.0':
     resolution: {integrity: sha512-UmeW7z4LfctwoQ5wkhVzgq8tXkreED2xZGpX+Bg+zA+WJFZCT6c062AfCK/Dfk81xZnnwdhJCUMkitihRaoC2Q==}
 
-  '@isaacs/nonrecursive-glob-match@1.1.0':
-    resolution: {integrity: sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw==}
+  '@isaacs/nonrecursive-glob-match@1.1.13':
+    resolution: {integrity: sha512-ap2HdFYRGVOtvlEWco4U6rroKG8eFIjVCZPggbCBzctGQ/b/U6AFpfYiQazEkpo7aHxf6e7rJjjuRttbcgCylQ==}
 
   '@istanbuljs/load-nyc-config@1.1.0':
     resolution: {integrity: sha512-VjeHSlIzpv/NyD3N0YuHfXOPDIixcA1q2ZV98wsMqcYlPmv2n3Yb2lYP9XMElnaFVXg5A7YLTeLu6V84uQDjmQ==}
@@ -5399,8 +5399,8 @@ packages:
   brace-expansion@1.1.21:
     resolution: {integrity: sha512-9zeA+KLZNNzglF2TPKRQEDyx6Yby7daAkuy8MiPzpXPsYDWi/DRM8jmwUDxokQjYqBpv5DgPiwD4h4ZZSy1Ujw==}
 
-  brace-expansion@5.0.12:
-    resolution: {integrity: sha512-YovQ3rzhaLMIrDjNDMkNS01tea93qhEhG5xy8f6+R0l+dw3Ki+5sCoIoI942iuLZTHWogWktgwVDhU09iNEimQ==}
+  brace-expansion@5.1.6:
+    resolution: {integrity: sha512-5lEFQ+l0ycwynRkc7f9Cny32Pe2tmBvE2G7qtlXR+bFo270j9N0v5pUDuJQDzbzFPwVjEEijs70FMeAnv4bsSw==}
     engines: {node: 20 || >=22}
 
   braces@3.0.3:
@@ -6483,8 +6483,8 @@ packages:
   glob-to-regexp@0.4.1:
     resolution: {integrity: sha512-lkX1HJXwyMcprw/5YUZc2s7DrpAiHB21/V+E1rHUrVNokkvB6bqMzT0VfV6/86ZNabt1k14YOIaT7nDvOX3Iiw==}
 
-  glob@14.0.8:
-    resolution: {integrity: sha512-w68coPgTFGTQL94gtdcEn5pStLRCySYfa4ixIAjvGPBt5mAsLGc4idY61sWUiy8SO3EfZ10UPzAgcnSikzYh7g==}
+  glob@14.0.9:
+    resolution: {integrity: sha512-b/6Wnp44YaDWEjgsUduPeOq2X/1/ZvhRpSOwKI5+QpCtLKGpCydMXuQDcmiqFOVosTOoI+g7vXwZrmpz9bU9Lw==}
     engines: {node: 18 || 20 || >=22}
 
   globals@11.12.0:
@@ -7560,8 +7560,8 @@ packages:
   minimalistic-assert@1.0.1:
     resolution: {integrity: sha512-UtJcAD4yEaGtjPezWuO9wC4nwUnVH/8/Im3yEHQP4b67cXlD/Qr9hdITCU1xDbSEXg2XKNaP8jsReV7vQd00/A==}
 
-  minimatch@11.0.11:
-    resolution: {integrity: sha512-GGZfWn3zoRfFgA8C/jQuw2NYC9NRF8T9NpQARab2t1QDZg5zTnfOMtq/1RzIVv0/L5AAdtEZOguGVfQYCws6bQ==}
+  minimatch@11.0.28:
+    resolution: {integrity: sha512-jtXG/cRrI1RoEbBqbbMYLA/+rXk52vFbsbo5wW4+YnBnUwhQHbVT0/mPgdfwTlKq2m2MGRrWKELY/UomAaL0VQ==}
     engines: {node: 20 || >=22}
 
   minimatch@3.1.5:
@@ -9502,8 +9502,8 @@ packages:
     resolution: {integrity: sha512-+QU2zd6OTD8XWIJCbffaiQeH9U73qIqafo1x6V1snCWYGJf6cVE0cDR4D8xRzcEnfI21IFrUPzPGtcPf8AC+Rw==}
     engines: {node: ^14.17.0 || ^16.13.0 || >=18.0.0}
 
-  ws@8.23.1:
-    resolution: {integrity: sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA==}
+  ws@8.23.4:
+    resolution: {integrity: sha512-fCvBW950sCPQdxt9hnxMvBNfEuoVX+yoX47AfFV1lrNkH2UVa51ek9M44MbNYqJ8yL6akB3JNdzSYGjeDv3DMw==}
     engines: {node: '>=10.0.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -11414,7 +11414,7 @@ snapshots:
       content-disposition: 3.0.0
       fastify-plugin: 6.0.1
       fastq: 1.17.1
-      glob: 14.0.8
+      glob: 14.0.9
 
   '@floating-ui/core@1.7.5':
     dependencies:
@@ -11661,7 +11661,7 @@ snapshots:
 
   '@ioredis/commands@1.10.0': {}
 
-  '@isaacs/nonrecursive-glob-match@1.1.0': {}
+  '@isaacs/nonrecursive-glob-match@1.1.13': {}
 
   '@istanbuljs/load-nyc-config@1.1.0':
     dependencies:
@@ -11776,7 +11776,7 @@ snapshots:
       chalk: 4.1.2
       collect-v8-coverage: 1.0.2
       exit-x: 0.2.2
-      glob: 14.0.8
+      glob: 14.0.9
       graceful-fs: 4.2.11
       istanbul-lib-coverage: 3.2.2
       istanbul-lib-instrument: 6.0.2(supports-color@10.2.2)
@@ -12093,7 +12093,7 @@ snapshots:
       cli-table3: 0.6.5
       commander: 4.1.1
       fork-ts-checker-webpack-plugin: 9.1.0(typescript@5.9.3)(webpack@5.106.2(@swc/core@1.5.25(@swc/helpers@0.5.5))(esbuild@0.28.1)(uglify-js@3.19.3))
-      glob: 14.0.8
+      glob: 14.0.9
       node-emoji: 1.11.0
       ora: 5.4.1
       tsconfig-paths: 4.2.0
@@ -12288,7 +12288,7 @@ snapshots:
   '@nx/devkit@23.3.0(nx@23.3.0)':
     dependencies:
       ejs: 5.0.1
-      minimatch: 11.0.11
+      minimatch: 11.0.28
       nx: 23.3.0
       semver: 7.8.6
       tslib: 2.8.1
@@ -14060,7 +14060,7 @@ snapshots:
       '@typescript-eslint/types': 8.57.1
       '@typescript-eslint/visitor-keys': 8.57.1
       debug: 4.4.3(supports-color@10.2.2)
-      minimatch: 11.0.11
+      minimatch: 11.0.28
       semver: 7.8.6
       tinyglobby: 0.2.17
       ts-api-utils: 2.5.0(typescript@5.9.3)
@@ -14675,7 +14675,7 @@ snapshots:
       balanced-match: 1.0.2
       concat-map: 0.0.1
 
-  brace-expansion@5.0.12:
+  brace-expansion@5.1.6:
     dependencies:
       balanced-match: 4.0.3
 
@@ -15280,7 +15280,7 @@ snapshots:
       '@socket.io/component-emitter': 3.1.0
       debug: 4.3.7(supports-color@10.2.2)
       engine.io-parser: 5.2.2
-      ws: 8.23.1
+      ws: 8.23.4
       xmlhttprequest-ssl: 2.1.2
     transitivePeerDependencies:
       - bufferutil
@@ -15299,7 +15299,7 @@ snapshots:
       cors: 2.8.5
       debug: 4.4.3(supports-color@10.2.2)
       engine.io-parser: 5.2.2
-      ws: 8.23.1
+      ws: 8.23.4
     transitivePeerDependencies:
       - bufferutil
       - supports-color
@@ -15891,9 +15891,9 @@ snapshots:
 
   glob-to-regexp@0.4.1: {}
 
-  glob@14.0.8:
+  glob@14.0.9:
     dependencies:
-      minimatch: 11.0.11
+      minimatch: 11.0.28
       minipass: 7.1.3
       path-scurry: 3.0.0
 
@@ -15935,7 +15935,7 @@ snapshots:
       buffer-image-size: 0.6.4
       entities: 7.0.1
       whatwg-mimetype: 3.0.0
-      ws: 8.23.1
+      ws: 8.23.4
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -16361,7 +16361,7 @@ snapshots:
       chalk: 4.1.2
       ci-info: 4.4.0
       deepmerge: 4.3.1
-      glob: 14.0.8
+      glob: 14.0.9
       graceful-fs: 4.2.11
       jest-circus: 30.3.0(babel-plugin-macros@3.1.0)(supports-color@10.2.2)
       jest-docblock: 30.2.0
@@ -16520,7 +16520,7 @@ snapshots:
       chalk: 4.1.2
       cjs-module-lexer: 2.2.0
       collect-v8-coverage: 1.0.2
-      glob: 14.0.8
+      glob: 14.0.9
       graceful-fs: 4.2.11
       jest-haste-map: 30.3.0
       jest-message-util: 30.3.0
@@ -16682,7 +16682,7 @@ snapshots:
       whatwg-encoding: 3.1.1
       whatwg-mimetype: 4.0.0
       whatwg-url: 14.2.0
-      ws: 8.23.1
+      ws: 8.23.4
       xml-name-validator: 5.0.0
     transitivePeerDependencies:
       - bufferutil
@@ -17050,10 +17050,10 @@ snapshots:
 
   minimalistic-assert@1.0.1: {}
 
-  minimatch@11.0.11:
+  minimatch@11.0.28:
     dependencies:
-      '@isaacs/nonrecursive-glob-match': 1.1.0
-      brace-expansion: 5.0.12
+      '@isaacs/nonrecursive-glob-match': 1.1.13
+      brace-expansion: 5.1.6
 
   minimatch@3.1.5:
     dependencies:
@@ -17182,7 +17182,7 @@ snapshots:
       balanced-match: 4.0.3
       base64-js: 1.5.1
       bl: 4.1.0
-      brace-expansion: 5.0.12
+      brace-expansion: 5.1.6
       buffer: 5.7.1
       bundle-name: 4.1.0
       chalk: 4.1.2
@@ -17225,7 +17225,7 @@ snapshots:
       lines-and-columns: 2.0.3
       log-symbols: 4.1.0
       mimic-fn: 2.1.0
-      minimatch: 11.0.11
+      minimatch: 11.0.28
       minimist: 1.2.8
       npm-run-path: 4.0.1
       once: 1.4.0
@@ -18409,7 +18409,7 @@ snapshots:
   socket.io-adapter@2.5.4(supports-color@10.2.2):
     dependencies:
       debug: 4.3.7(supports-color@10.2.2)
-      ws: 8.23.1
+      ws: 8.23.4
     transitivePeerDependencies:
       - bufferutil
       - supports-color
@@ -18715,7 +18715,7 @@ snapshots:
   test-exclude@6.0.0:
     dependencies:
       '@istanbuljs/schema': 0.1.3
-      glob: 14.0.8
+      glob: 14.0.9
       minimatch: 3.1.5
 
   thread-stream@3.0.2:
@@ -19271,7 +19271,7 @@ snapshots:
       imurmurhash: 0.1.4
       signal-exit: 4.1.0
 
-  ws@8.23.1: {}
+  ws@8.23.4: {}
 
   xml-crypto@6.1.2:
     dependencies:

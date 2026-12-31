@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 1.1.81
+
+Please install this update soon if your instance can be reached from the internet.
+
+### Security
+
+- Live editing: a flaw in the package `ws` let anyone who can reach the server slow it down or use up its memory, even without signing in
+- glob, minimatch and brace-expansion updated
+
 ## 1.1.80
 
 This update closes several security gaps. Please install it soon.

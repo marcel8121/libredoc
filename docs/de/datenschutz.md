@@ -29,7 +29,7 @@ Keine Telemetrie. Verbindungen nach außen entstehen nur hier:
 - **Auskunft nach Art. 15 DSGVO:** Mitglieder → Auskunftsbericht.
 
 ## Checkliste für den Betrieb
-Die Liste ist ein Startpunkt und **nicht vollständig**. Wer sie abhakt, erfüllt damit nicht automatisch ISO 27001, BSI-Vorgaben oder DSGVO. Prüfung und Freigabe liegen bei Ihrer Organisation, bei Behörden zusammen mit Datenschutz- und Informationssicherheitsbeauftragten.
+Die Liste ist ein Startpunkt und **nicht vollständig**. Wer sie abhakt, erfüllt damit nicht automatisch ISO 27001, BSI-Vorgaben oder DSGVO. Prüfung und Freigabe liegen bei Ihnen.
 
 - [ ] Software selbst getestet und intern freigegeben
 - [ ] Nur über HTTPS erreichbar, feste Version statt `latest`

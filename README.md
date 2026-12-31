@@ -15,7 +15,7 @@
 
 <img src="docs/images/editor.png" alt="Page in the LibreDoc editor with toggle headings, a checklist and a flow chart, half in light and half in dark mode" />
 
-LibreDoc is a collaborative wiki and documentation software for teams that need control over their data, such as public authorities, schools and small organisations. It adds features to Docmost without a paywall and ships with stricter security defaults.
+LibreDoc is a collaborative wiki and documentation software for people who want to keep their data on their own server. It adds features to Docmost without a paywall and ships with stricter security defaults.
 
 > **Status:** private hobby project under active development, built with the help of AI. No warranty, use at your own risk. Please test it thoroughly before relying on it. See the [disclaimer](docs/en/README.md#disclaimer).
 
@@ -48,20 +48,7 @@ Everything Docmost's open-source edition offers is included, for example real-ti
 - **Personal data.** Accounts can be deleted or exported as a report, and the guide lists what is stored and for how long.
 - **Hardened setup.** The example Compose file keeps database and Redis in an internal network and drops extra container privileges.
 
-### GDPR, BSI and ISO 27001
-
-Software alone cannot be "ISO 27001 compliant": the standard certifies how an organisation manages information security. The GDPR and BSI IT-Grundschutz also depend on how a system is operated. LibreDoc provides technical building blocks for this:
-
-| Topic | What LibreDoc provides | What remains with you |
-|---|---|---|
-| Access control | Roles, page permissions, directory groups | Deciding who may see what, regular reviews |
-| Authentication | Two-factor authentication, password rules, account lock | Enforcing them, removing leavers |
-| Logging | Audit log with retention period | Reviewing it, defining the retention period |
-| Data protection | Deletion, access report, no telemetry | Legal basis, records of processing, contracts |
-| Availability | Backup and restore scripts, optional encryption | Running, storing and testing backups |
-| Updates | Versioned releases, changelog, update check | Installing them in time |
-
-LibreDoc is not certified and has not been audited independently. The guide contains a [checklist for operation](docs/en/privacy.md) and a [mapping to ISO 27001, BSI and GDPR](docs/en/standards.md), both non-binding.
+LibreDoc is not certified and has not been audited independently. The guide contains a non-binding [checklist for operation](docs/en/privacy.md) and an [overview of which feature relates to which standard](docs/en/standards.md).
 
 Dependencies and the published image are checked for known vulnerabilities every day. You can see the results [here](https://github.com/marcel8121/libredoc/actions/workflows/security-check.yml).
 Every release includes a software bill of materials (SBOM). Please report vulnerabilities as described in the [security policy](SECURITY.md).
@@ -87,7 +74,7 @@ Images are published at `ghcr.io/marcel8121/libredoc` ([all available versions](
 
 | Tag | Meaning |
 |---|---|
-| `1.1.80` | an exact release, recommended for real use |
+| `1.1.81` | an exact release, recommended for real use |
 | `1.1`, `1` | newest release of that line |
 | `latest` | newest release |
 | `edge` | current state of development, may contain unfinished work |
